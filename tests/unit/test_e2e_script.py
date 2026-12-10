@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import os
 import shutil
 import subprocess
@@ -135,6 +137,7 @@ def _wrapper_environment(tmp_path: Path, runtime: str) -> tuple[dict[str, str], 
     stub.write_text(
         f"#!{sys.executable}\n"
         + r"""
+import json
 import os
 import sys
 from pathlib import Path
@@ -151,6 +154,10 @@ with Path(os.environ["CALL_LOG"]).open("a") as log:
             else:
                 role = "server" if "-p" in args else "database"
             log.write(f"run:{role}\n")
+            if role in {"server", "executor"}:
+                values = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
+                with Path(os.environ["KEY_LOG"]).open("a") as keys:
+                    keys.write(json.dumps([role, values]) + "\n")
         elif args[0] == "rm":
             log.write("cleanup:" + " ".join(args[2:]) + "\n")
     if name == "python":
@@ -171,6 +178,8 @@ elif name == "curl":
 elif args[0] == "inspect":
     print("healthy")
 elif args[0] == "port":
+    if os.environ.get("PORT_STATUS") == "1":
+        sys.exit(1)
     print("127.0.0.1:8080")
 elif args[0] == "exec":
     print("Password for user admin reset to: disposable-test-password")
@@ -189,10 +198,41 @@ elif args[0] == "run" and "--migrate" in args:
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "HUBUUM_E2E_CONTAINER_RUNTIME": runtime,
             "CALL_LOG": str(log),
+            "KEY_LOG": str(tmp_path / "keys"),
             "MIGRATION_STATUS": "0",
         }
     )
     return environment, log
+
+
+@pytest.mark.skipif(BASH is None, reason="Bash is required to test the e2e wrapper")
+def test_wrapper_shares_runtime_settings_key_with_restore_executor(tmp_path: Path) -> None:
+    environment, _ = _wrapper_environment(tmp_path, "docker")
+    result = _run_wrapper(environment)
+
+    assert result.returncode == 0, result.stderr
+    records = [json.loads(line) for line in (tmp_path / "keys").read_text().splitlines()]
+    assert [record[0] for record in records] == ["server", "executor"]
+    keys = []
+    for _, values in records:
+        assert "HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF=fixture" in values
+        key = next(
+            value for value in values if value.startswith("HUBUUM_RUNTIME_SETTINGS_KEY_FIXTURE=")
+        )
+        keys.append(key)
+    assert keys[0] == keys[1]
+    assert len(base64.b64decode(keys[0].split("base64:", 1)[1], validate=True)) == 32
+
+
+@pytest.mark.skipif(BASH is None, reason="Bash is required to test the e2e wrapper")
+def test_wrapper_reports_server_startup_failure_when_port_is_unavailable(tmp_path: Path) -> None:
+    environment, _ = _wrapper_environment(tmp_path, "docker")
+    environment["PORT_STATUS"] = "1"
+    result = _run_wrapper(environment)
+
+    assert result.returncode == 1
+    assert "Hubuum server diagnostics:" in result.stderr
+    assert "Could not resolve the mapped Hubuum port." in result.stderr
 
 
 def _run_wrapper(environment: dict[str, str]) -> subprocess.CompletedProcess[str]:

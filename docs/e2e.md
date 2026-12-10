@@ -49,6 +49,10 @@ enforced schema revisions.
 ./scripts/run-e2e-tests.sh
 ```
 
+The disposable stack requires OpenSSL to generate an ephemeral runtime-settings
+encryption key. The server and restore executor share that key for the run.
+Recovery tests pace restore stages to respect the server's admission limit.
+
 The wrapper:
 
 1. builds the wheel and installs its `test` extra into a temporary virtual
