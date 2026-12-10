@@ -6,8 +6,10 @@ import asyncio
 import os
 import shutil
 import subprocess
+import time
 import uuid
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
@@ -37,6 +39,15 @@ class RecoveryStack:
     runtime: str
     server_container: str
     base_url: str
+    stage_starts: deque[float] = field(default_factory=deque)
+
+    def wait_for_restore_slot(self) -> None:
+        now = time.monotonic()
+        while self.stage_starts and now - self.stage_starts[0] >= 61:
+            self.stage_starts.popleft()
+        if len(self.stage_starts) >= 4:
+            time.sleep(max(0, 61 - (now - self.stage_starts.popleft())))
+        self.stage_starts.append(time.monotonic())
 
     def reset_password(self) -> str:
         result = subprocess.run(
@@ -146,6 +157,7 @@ def _sync_roundtrip(stack: RecoveryStack, *, include_history: bool | None = None
         extra = objects.create(
             ObjectCreate(name=f"{prefix}-later", description="After backup", data={})
         )
+        stack.wait_for_restore_slot()
         stage = _validated_stage((client.restores.stage(backup)).wire_payload())
         approval = client.credential_approvals.create(
             CredentialApprovalRequest(
@@ -233,6 +245,7 @@ async def _async_roundtrip(stack: RecoveryStack, *, include_history: bool | None
         extra = await objects.create(
             ObjectCreate(name=f"{prefix}-later", description="After backup", data={})
         )
+        await asyncio.to_thread(stack.wait_for_restore_slot)
         stage = _validated_stage((await client.restores.stage(backup)).wire_payload())
         approval = await client.credential_approvals.create(
             CredentialApprovalRequest(
