@@ -27,6 +27,7 @@ from hubuum_client import (
     SecurityCandidateActivated,
     SecurityCandidateRequest,
 )
+from hubuum_client.api.models import OAuthProviderDefinition, OidcProviderDefinition
 
 
 def emit(event, *, acknowledge=False):
@@ -67,25 +68,43 @@ async def setup(local, config):
     passed("local administrator session is available before external setup")
     state = await resolve(local.admin.effective_authentication_settings())
     existing = next((p.provider_id for p in state.providers if p.name == "python-consumer"), None)
-    provider = AuthenticationProviderInput(
-        provider_id=existing,
-        name="python-consumer",
-        kind=config["kind"],
-        configuration=config["definition"],
-        credential=ProviderCredentialInput(
-            action="replace", value=SecretStr(config["client_secret"])
-        ),
+    credential = (
+        ProviderCredentialInput(action="reference", alias="sdk_client")
+        if config["use_reference"]
+        else ProviderCredentialInput(action="replace", value=SecretStr(config["client_secret"]))
     )
+    if config["kind"] == "oidc":
+        provider = AuthenticationProviderInput.oidc(
+            "python-consumer",
+            OidcProviderDefinition.model_validate(config["definition"]),
+            credential,
+            provider_id=existing,
+        )
+    else:
+        provider = AuthenticationProviderInput.oauth(
+            "python-consumer",
+            OAuthProviderDefinition.model_validate(config["definition"]),
+            credential,
+            provider_id=existing,
+        )
+    selection = [provider]
+    if config["use_reference"]:
+        selection.append(
+            AuthenticationProviderInput(
+                name="parked-directory", source="deployment", kind="ldap", enabled=False
+            )
+        )
     report = await resolve(
         local.admin.create_security_candidate(
             SecurityCandidateRequest(
                 group="authentication",
                 expected_revision=state.expected_revision,
-                providers=[provider],
+                providers=selection,
+                admin_password=SecretStr(password) if config["use_reference"] else None,
             )
         )
     )
-    provider_id = report.providers[0].provider_id
+    provider_id = next(p.provider_id for p in report.providers if p.name == provider.name)
     emit({"event": "provider", "id": str(provider_id)}, acknowledge=True)
     request = AuthenticationInteractionRequest(client_id="python-qa", provider_id=provider_id)
     verification = await resolve(local.auth.begin_provider_verification(request, report.id))
@@ -100,7 +119,11 @@ async def setup(local, config):
     activated = await resolve(approved.send())
     if not isinstance(activated, SecurityCandidateActivated) or not activated.changed:
         raise RuntimeError("Candidate did not activate")
-    passed("runtime encrypted configuration, non-login preview and exact fresh-approved activation")
+    passed(
+        "deployment secret reference and deployment LDAP selection activated"
+        if config["use_reference"]
+        else "encrypted runtime credential verified and activated"
+    )
     return request
 
 
@@ -156,6 +179,26 @@ async def fresh_approval(client, request, method, config, principal):
         passed("OIDC exact-operation fresh approval retains originating credential")
 
 
+async def check_delegated_catalog(constructor, config):
+    emit({"event": "delegated_token"})
+    token = sys.stdin.readline().strip()
+    delegated = constructor(
+        config["origin"], token=token, options=ClientOptions(verify=config["ca_file"])
+    )
+    try:
+        await resolve(delegated.collections.list())
+        try:
+            await resolve(delegated.me())
+        except APIError as error:
+            if error.status_code != 403:
+                raise
+        else:
+            raise RuntimeError("Delegated bearer unexpectedly authorized IAM")
+        passed("webapp Keycloak bearer reads the catalog and is refused on IAM")
+    finally:
+        await resolve(delegated.close())
+
+
 async def login_attempt(client, request, method, config, attempt):
     constructor = type(client)
     flow = await resolve(client.auth.begin_login(request))
@@ -168,6 +211,8 @@ async def login_attempt(client, request, method, config, attempt):
     identity = await resolve(client.me())
     principal = identity.principal.principal_id
     if attempt == 0:
+        if "delegated_bearer" in config["definition"]:
+            await check_delegated_catalog(constructor, config)
         await renew(client, principal)
     await fresh_approval(client, request, method, config, principal)
     old_token = client.token
@@ -191,8 +236,11 @@ async def login_attempt(client, request, method, config, attempt):
 
 async def qualify(config, mode):
     constructor = AsyncClient if mode == "async" else Client
-    local = constructor(config["origin"], options=ClientOptions(verify=config["ca_file"]))
-    client = constructor(config["origin"], options=ClientOptions(verify=config["ca_file"]))
+    options = ClientOptions(
+        verify=config["ca_file"], authentication_browser_origin=config["browser_origin"]
+    )
+    local = constructor(config["origin"], options=options)
+    client = constructor(config["origin"], options=options)
     try:
         request = await setup(local, config)
         methods = await resolve(client.auth.methods())

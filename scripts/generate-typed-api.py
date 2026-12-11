@@ -70,10 +70,13 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
                 value.setdefault("additionalProperties", {})
             kind = value.get("type", [])
             if (kind == "string" or "string" in kind) and (
-                field
+                value.get("writeOnly") is True
+                or field
                 in {
+                    "csrf",
                     "password",
                     "password_hash",
+                    "admin_password",
                     "token",
                     "access_token",
                     "refresh_token",
@@ -98,8 +101,7 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
     # The generator drops maxLength from AnyUrl; apply it to the generated
     # annotations with Pydantic's UrlConstraints instead.
     schemas["AuthenticationEndpoint"].pop("maxLength")
-    for name in ("CredentialApprovalSecret", "RefreshToken"):
-        schemas[name] = {"type": "string", "format": "password"}
+    schemas["RefreshToken"] = {"type": "string", "format": "password"}
     # The index asks the generator to resolve every named schema as a field,
     # including collapsed unions, enums and scalar aliases. It is not shipped.
     schemas["ContractSchemaIndex"] = {
@@ -147,13 +149,82 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
             "builtin",
             "--no-allow-remote-refs",
             "--strict-refs",
+            "--use-missing-sentinel",
         ],
         check=True,
     )
     tree = ast.parse(output.read_text())
     endpoint_limit = document["components"]["schemas"]["AuthenticationEndpoint"]["maxLength"]
 
-    class ConstrainAuthenticationEndpoint(ast.NodeTransformer):
+    proof_types = {
+        document["components"]["schemas"][schema]["pattern"]: alias
+        for schema, alias in [
+            ("CredentialApprovalSecret", "ApprovalProof"),
+            ("InteractionSecret", "InteractionProof"),
+            ("SecurityVerificationReceipt", "VerificationProof"),
+        ]
+    }
+
+    class WireAnnotations(ast.NodeTransformer):
+        def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+            if (
+                isinstance(node.value, ast.Name)
+                and node.value.id == "Annotated"
+                and isinstance(node.slice, ast.Tuple)
+            ):
+                for marker in node.slice.elts[1:]:
+                    if not isinstance(marker, ast.Call):
+                        continue
+                    for argument in marker.keywords:
+                        if argument.arg == "pattern" and isinstance(argument.value, ast.Constant):
+                            alias = proof_types.get(argument.value.value)
+                            if alias is not None:
+                                return ast.copy_location(ast.Name(id=alias, ctx=ast.Load()), node)
+            return self.generic_visit(node)
+
+        def visit_AnnAssign(self, node: ast.AnnAssign) -> ast.AST:
+            # Nullable fields already represent both omission (via fields_set)
+            # and explicit null. Keep their existing None default.
+            hint = node.annotation
+            annotated = (
+                hint.slice
+                if isinstance(hint, ast.Subscript)
+                and isinstance(hint.value, ast.Name)
+                and hint.value.id == "Annotated"
+                and isinstance(hint.slice, ast.Tuple)
+                else None
+            )
+            if annotated is not None:
+                hint = annotated.elts[0]
+            if (
+                isinstance(hint, ast.BinOp)
+                and isinstance(hint.right, ast.Name)
+                and hint.right.id == "MISSING"
+                and isinstance(hint.left, ast.BinOp)
+                and isinstance(hint.left.right, ast.Constant)
+                and hint.left.right.value is None
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "MISSING"
+            ):
+                if annotated is not None:
+                    annotated.elts[0] = hint.left
+                else:
+                    node.annotation = hint.left
+                node.value = ast.Constant(value=None)
+            return self.generic_visit(node)
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
+            if node.name == "OidcProviderDefinition":
+                issuer = next(
+                    field
+                    for field in node.body
+                    if isinstance(field, ast.AnnAssign)
+                    and isinstance(field.target, ast.Name)
+                    and field.target.id == "issuer"
+                )
+                issuer.annotation = ast.Name(id="OidcIssuer", ctx=ast.Load())
+            return self.generic_visit(node)
+
         def visit_Name(self, node: ast.Name) -> ast.expr:
             if node.id == "AnyUrl":
                 return ast.copy_location(
@@ -190,13 +261,22 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
             rebuilds.append(ast.unparse(node))
         else:
-            kept.append(ast.unparse(ConstrainAuthenticationEndpoint().visit(node)))
+            kept.append(ast.unparse(WireAnnotations().visit(node)))
     declarations = [
-        f"{name}: TypeAlias = {ast.unparse(ConstrainAuthenticationEndpoint().visit(annotation))}"
+        f"{name}: TypeAlias = {ast.unparse(WireAnnotations().visit(annotation))}"
         for name, annotation in aliases.items()
         if not (isinstance(annotation, ast.Name) and annotation.id == name)
     ]
     text = "\n\n".join(kept)
+    text = text.replace(
+        "from pydantic.experimental.missing_sentinel import MISSING",
+        "from hubuum_client._missing import MISSING",
+    )
+    text = text.replace(
+        "from hubuum_client.models import APIModel",
+        "from hubuum_client.models import APIModel, ApprovalProof, InteractionProof, "
+        "OidcIssuer, VerificationProof",
+    )
     text = re.sub(r"\bAny\b", "JsonValue", text)
     text = re.sub(
         r"from typing import ([^\n]+)",
@@ -239,6 +319,8 @@ def annotation(  # noqa: PLR0911 -- Separate terminal cases for schema types.
         return f"list[{annotation(schema.get('items', {}), prefix)}]"
     if kind == "object":
         return "dict[str, JsonValue]"
+    if kind == "string" and schema.get("format") == "uuid":
+        return "UUID"
     if kind == "string" and schema.get("format") == "date-time":
         return "datetime"
     return {
@@ -313,11 +395,12 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 from functools import cached_property
+from uuid import UUID
 from pydantic import JsonValue, TypeAdapter
 from hubuum_client.models import APIResponse
 from hubuum_client.options import OpenAPIOptions
 from hubuum_client.streaming import AsyncTypedResponseStream, TypedResponseStream
-from hubuum_client._transport import api_options, api_body, decode_api_response
+from hubuum_client._transport import api_options, api_body, decode_api_response, uuid_path
 from . import models, query as controls
 if TYPE_CHECKING:
     from hubuum_client.client import Client
@@ -329,6 +412,7 @@ if TYPE_CHECKING:
         """from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 from pydantic import Field, JsonValue
 from hubuum_client.models import APIModel
 from . import models
@@ -374,9 +458,14 @@ from . import models
             params = op.get("parameters", [])
             path_args = [p for p in params if p["in"] == "path"]
             args = [f"{identifier(p['name'])}: {annotation(p['schema'])}" for p in path_args]
-            path_dict = (
-                "{" + ", ".join(f"{p['name']!r}: {identifier(p['name'])}" for p in path_args) + "}"
-            )
+            path_values = {}
+            for parameter in path_args:
+                wire_name = parameter["name"]
+                value = identifier(wire_name)
+                if annotation(parameter["schema"]) == "UUID":
+                    value = f"uuid_path({value})"
+                path_values[wire_name] = value
+            path_dict = "{" + ", ".join(f"{k!r}: {v}" for k, v in path_values.items()) + "}"
             keywords = []
             for location in ("query", "header"):
                 selected = [p for p in params if p["in"] == location]

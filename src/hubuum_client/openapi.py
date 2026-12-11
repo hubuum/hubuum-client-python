@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 from urllib.parse import quote
 
@@ -21,6 +20,7 @@ from ._operations import (
     STREAMING_OPERATION_IDS,
     OperationSpec,
 )
+from ._transport import api_response
 from .errors import DecodeError
 from .models import APIResponse
 from .options import OpenAPIOptions, RequestOptions
@@ -68,6 +68,7 @@ def _request_options(
     *,
     options: OpenAPIOptions,
     default_accept: str,
+    base_url: str,
 ) -> RequestOptions:
     if options.use_bearer and operation.operation_id not in OPTIONAL_BEARER_OPERATION_IDS:
         raise ValueError("use_bearer is only supported for optional-bearer operations")
@@ -76,6 +77,12 @@ def _request_options(
         for key, value in (options.headers or {}).items()
         if key.casefold() not in {"accept", "content-type"}
     }
+    if (
+        operation.method == "POST"
+        and operation.path.startswith("/api/v1/auth/interactions/browser")
+        and not any(key.casefold() == "origin" for key in prepared)
+    ):
+        prepared["Origin"] = str(httpx.URL(base_url).copy_with(raw_path=b"/")).rstrip("/")
     content_type = options.content_type or operation.request_media_type
     if content_type is not None:
         if content_type not in operation.request_media_types:
@@ -150,7 +157,10 @@ class OpenAPIOperations:
         if operation_id in STREAMING_OPERATION_IDS:
             raise ValueError(f"{operation_id} is streaming; use openapi.stream()")
         request_options = _request_options(
-            operation, options=operation_options, default_accept="application/json"
+            operation,
+            options=operation_options,
+            default_accept="application/json",
+            base_url=self._client.base_url,
         )
         if operation_options.use_bearer:
             self._client._authentication_bearer()
@@ -174,10 +184,8 @@ class OpenAPIOperations:
         """Return the decoded body, status, and headers without following redirects."""
         _validate_body(_operation(operation_id), json)
         response = self._response(operation_id, json=json, options=options)
-        return APIResponse(
-            _decode_response(response, accept=options.accept if options else None),
-            response.status_code,
-            MappingProxyType(dict(response.headers)),
+        return api_response(
+            _decode_response(response, accept=options.accept if options else None), response
         )
 
     @contextmanager
@@ -201,6 +209,7 @@ class OpenAPIOperations:
                 operation,
                 options=operation_options,
                 default_accept="text/event-stream",
+                base_url=self._client.base_url,
             ),
         ) as response:
             yield response
@@ -238,7 +247,10 @@ class AsyncOpenAPIOperations:
         if operation_id in STREAMING_OPERATION_IDS:
             raise ValueError(f"{operation_id} is streaming; use openapi.stream()")
         request_options = _request_options(
-            operation, options=operation_options, default_accept="application/json"
+            operation,
+            options=operation_options,
+            default_accept="application/json",
+            base_url=self._client.base_url,
         )
         if operation_options.use_bearer:
             await self._client._authentication_bearer()
@@ -262,10 +274,8 @@ class AsyncOpenAPIOperations:
         """Return the decoded body, status, and headers without following redirects."""
         _validate_body(_operation(operation_id), json)
         response = await self._response(operation_id, json=json, options=options)
-        return APIResponse(
-            _decode_response(response, accept=options.accept if options else None),
-            response.status_code,
-            MappingProxyType(dict(response.headers)),
+        return api_response(
+            _decode_response(response, accept=options.accept if options else None), response
         )
 
     @asynccontextmanager
@@ -289,6 +299,7 @@ class AsyncOpenAPIOperations:
                 operation,
                 options=operation_options,
                 default_accept="text/event-stream",
+                base_url=self._client.base_url,
             ),
         ) as response:
             yield response

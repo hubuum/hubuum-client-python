@@ -26,6 +26,7 @@ class ClientOptions:
     timeout: float | httpx.Timeout = 30.0
     verify: bool | str = True
     user_agent: str | None = None
+    authentication_browser_origin: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)

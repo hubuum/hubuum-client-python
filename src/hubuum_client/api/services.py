@@ -7,10 +7,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal
+from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from hubuum_client._transport import api_body, api_options, decode_api_response
+from hubuum_client._transport import api_body, api_options, decode_api_response, uuid_path
 from hubuum_client.models import APIResponse
 from hubuum_client.options import OpenAPIOptions
 from hubuum_client.streaming import TypedResponseStream
@@ -429,7 +430,7 @@ class AdminAPI:
         )
 
     def get_runtime_settings_security_candidates_by_id(
-        self, id_: str, *, options: OpenAPIOptions | None = None
+        self, id_: UUID, *, options: OpenAPIOptions | None = None
     ) -> APIResponse[models.SecurityCandidateReport]:
         """GET operation.
 
@@ -437,7 +438,7 @@ class AdminAPI:
         """
         prepared = api_options(
             "getApiV1AdminRuntimeSettingsSecurityCandidatesById",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,
@@ -458,7 +459,7 @@ class AdminAPI:
 
     def post_runtime_settings_security_candidates_by_id_activate(
         self,
-        id_: str,
+        id_: UUID,
         *,
         body: models.SecurityCandidateActivationRequest,
         header: controls.AdminPostRuntimeSettingsSecurityCandidatesByIdActivateHeader,
@@ -470,7 +471,7 @@ class AdminAPI:
         """
         prepared = api_options(
             "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             header,
             options,
@@ -502,7 +503,7 @@ class AdminAPI:
 
     def post_runtime_settings_security_candidates_by_id_verify_ldap(
         self,
-        id_: str,
+        id_: UUID,
         *,
         body: models.SecurityCandidateLdapVerification,
         options: OpenAPIOptions | None = None,
@@ -513,7 +514,7 @@ class AdminAPI:
         """
         prepared = api_options(
             "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,
@@ -653,7 +654,7 @@ class AuthAPI:
 
     def get_auth_callbacks_by_provider_id(
         self,
-        provider_id: str,
+        provider_id: UUID,
         *,
         query: controls.AuthGetCallbacksByProviderIdQuery,
         options: OpenAPIOptions | None = None,
@@ -664,7 +665,7 @@ class AuthAPI:
         """
         prepared = api_options(
             "getApiV1AuthCallbacksByProviderId",
-            {"provider_id": provider_id},
+            {"provider_id": uuid_path(provider_id)},
             query,
             None,
             options,
@@ -765,7 +766,7 @@ class AuthAPI:
         return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def get_auth_interactions_browser_by_id(
-        self, id_: str, *, options: OpenAPIOptions | None = None
+        self, id_: UUID, *, options: OpenAPIOptions | None = None
     ) -> APIResponse[str]:
         """GET operation.
 
@@ -773,7 +774,7 @@ class AuthAPI:
         """
         prepared = api_options(
             "getApiV1AuthInteractionsBrowserById",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,
@@ -786,7 +787,7 @@ class AuthAPI:
         return decode_api_response(response, {"text/html": TypeAdapter[str](str)})
 
     def post_auth_interactions_browser_by_id_credentials(
-        self, id_: str, *, body: models.CredentialsForm, options: OpenAPIOptions | None = None
+        self, id_: UUID, *, body: models.CredentialsForm, options: OpenAPIOptions | None = None
     ) -> APIResponse[None]:
         """POST operation.
 
@@ -794,7 +795,7 @@ class AuthAPI:
         """
         prepared = api_options(
             "postApiV1AuthInteractionsBrowserByIdCredentials",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,
@@ -818,7 +819,7 @@ class AuthAPI:
         return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def post_auth_interactions_browser_by_id_decision(
-        self, id_: str, *, body: models.DecisionForm, options: OpenAPIOptions | None = None
+        self, id_: UUID, *, body: models.DecisionForm, options: OpenAPIOptions | None = None
     ) -> APIResponse[str | None]:
         """POST operation.
 
@@ -826,7 +827,7 @@ class AuthAPI:
         """
         prepared = api_options(
             "postApiV1AuthInteractionsBrowserByIdDecision",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,
@@ -852,7 +853,7 @@ class AuthAPI:
         )
 
     def post_auth_interactions_browser_by_id_provider(
-        self, id_: str, *, body: models.ProviderForm, options: OpenAPIOptions | None = None
+        self, id_: UUID, *, body: models.ProviderForm, options: OpenAPIOptions | None = None
     ) -> APIResponse[str]:
         """POST operation.
 
@@ -860,7 +861,7 @@ class AuthAPI:
         """
         prepared = api_options(
             "postApiV1AuthInteractionsBrowserByIdProvider",
-            {"id": id_},
+            {"id": uuid_path(id_)},
             None,
             None,
             options,

@@ -28,6 +28,7 @@ from hubuum_client._operations import (
     STREAMING_OPERATION_IDS,
     SUPPORTED_OPERATIONS,
 )
+from hubuum_client.api import models
 
 _PATH_PARAMETER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -123,8 +124,12 @@ async def test_interaction_secret_is_not_replaced_by_bearer(asynchronous: bool) 
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_browser_form_cookie_and_redirect_are_preserved(asynchronous: bool) -> None:
+@pytest.mark.parametrize("typed", [False, True])
+async def test_browser_form_cookie_and_redirect_are_preserved(
+    asynchronous: bool, typed: bool
+) -> None:
     requests: list[httpx.Request] = []
+    cookies = ("interaction=active; Secure", "entry=; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
@@ -133,20 +138,28 @@ async def test_browser_form_cookie_and_redirect_are_preserved(asynchronous: bool
             return httpx.Response(
                 200, text="entry", headers={"Set-Cookie": "browser=fixture; Path=/; Secure"}
             )
+        assert request.headers.get_list("Origin") == ["https://hubuum.test"]
         assert request.headers["cookie"] == "browser=fixture"
         assert dict(httpx.QueryParams(request.content)) == {"csrf": "a+b", "user_code": "a b"}
-        return httpx.Response(303, headers={"Location": "/next"})
+        return httpx.Response(
+            303, headers=[("Location", "/next"), *(("Set-Cookie", c) for c in cookies)]
+        )
 
     client = (_async_client if asynchronous else _client)(handler)
     try:
         await _resolve(client.openapi.call("getApiV1AuthInteractionsBrowser"))
         result = await _resolve(
-            client.openapi.call_response(
+            client.api.auth.post_auth_interactions_browser(
+                body=models.CodeForm(csrf="a+b", user_code="a b")
+            )
+            if typed
+            else client.openapi.call_response(
                 "postApiV1AuthInteractionsBrowser", json={"csrf": "a+b", "user_code": "a b"}
             )
         )
         assert result.status_code == 303
         assert result.headers["location"] == "/next"
+        assert result.set_cookies == cookies
         assert len(requests) == 2
     finally:
         await _resolve(client.close())

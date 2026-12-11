@@ -55,7 +55,7 @@ pagination, lifecycle management, and integration with principal-token workflows
 python -m pip install hubuum-client
 ```
 
-Python 3.11 or newer is required. The runtime dependencies are only
+Python 3.11 or newer and Pydantic 2.12 or newer are required. The runtime dependencies are only
 [HTTPX](https://www.python-httpx.org/) and
 [Pydantic](https://docs.pydantic.dev/).
 

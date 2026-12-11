@@ -2480,7 +2480,9 @@ class AsyncAuthService:
             response_model=AuthenticationInteractionBegun,
             headers={"Authorization": bearer} if bearer is not None else None,
         )
-        return interaction.InteractionBinding.receive(response, request, self._client.base_url)
+        return interaction.InteractionBinding.receive(
+            response, request, self._client._authentication_browser_origin
+        )
 
     async def begin_login(self, request: AuthenticationInteractionRequest) -> AsyncLoginInteraction:
         return AsyncLoginInteraction(self._client, await self._begin(request, {"purpose": "login"}))
