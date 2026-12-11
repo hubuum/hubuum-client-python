@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal, TypeAlias
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, JsonValue, SecretStr
+from pydantic import AnyUrl, ConfigDict, Field, JsonValue, SecretStr, UrlConstraints
 from typing_extensions import TypeAliasType
 
 from hubuum_client.models import APIModel
@@ -25,6 +25,13 @@ class ApiErrorResponse(APIModel):
 
 class AuthProvidersResponse(APIModel):
     providers: list[str]
+
+
+class AuthorizationConnection(APIModel):
+    connect_timeout_ms: Annotated[int, Field(ge=0)]
+    request_timeout_ms: Annotated[int, Field(ge=0)]
+    trust_profile_id: str
+    url: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
 
 
 class BackupConfig(APIModel):
@@ -87,6 +94,12 @@ class ClientPaginationConfig(APIModel):
     max_page_limit: Annotated[int, Field(ge=1)]
 
 
+class CodeForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: str
+    user_code: str
+
+
 class CollectionKey(APIModel):
     name: str
     path: list[str] | None = None
@@ -133,6 +146,13 @@ class CredentialSourceResponse(APIModel):
     last_seen: datetime
 
 
+class CredentialsForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: str
+    name: str
+    password: SecretStr
+
+
 class DbStateResponse(APIModel):
     acquisition_wait_time_ms: Annotated[int, Field(ge=0)]
     acquisitions_direct: Annotated[int, Field(ge=0)]
@@ -153,6 +173,18 @@ class DbStateResponse(APIModel):
     max_connections: Annotated[int, Field(ge=0)]
     pending_acquisitions: Annotated[int, Field(ge=0)]
     total_connections: Annotated[int, Field(ge=0)]
+
+
+class DecisionForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: str
+    decision: Literal["approve", "deny"]
+
+
+class DelegatedBearerPolicy(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    allowed_client_ids: list[str]
+    audience: str
 
 
 TypesAdditionalProperty = TypeAliasType("TypesAdditionalProperty", Annotated[int, Field(ge=0)])
@@ -366,6 +398,28 @@ class ImportWriteConditionOverwrite(APIModel):
     mode: Literal["overwrite"]
 
 
+class InteractionClientRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+
+
+class InteractionCredentialsRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    password: Annotated[SecretStr, Field(max_length=4096, min_length=1)]
+
+
+class InteractionNextCredentials(APIModel):
+    kind: Literal["credentials"]
+
+
+class InteractionNextBrowser(APIModel):
+    kind: Literal["browser"]
+    user_code: str
+    verification_uri: str
+
+
 class LoginRateLimitConfigResponse(APIModel):
     backend: str
     backoff_base_seconds: Annotated[int, Field(ge=0)]
@@ -531,6 +585,7 @@ class PaginationConfig(APIModel):
 
 class PaginationPolicyValue(APIModel):
     default_page_limit: Annotated[int, Field(ge=1)]
+    max_page_limit: Annotated[int | None, Field(ge=1)] = None
 
 
 class PatchOperation1(AddOperation):
@@ -608,6 +663,57 @@ class ProbeResponse(APIModel):
 class ProvenancePrincipal(APIModel):
     name: str | None = None
     principal_id: Annotated[int, Field(ge=1)]
+
+
+class ProviderAdmissionExistingOnly(APIModel):
+    mode: Literal["existing_only"]
+
+
+class ProviderAdmissionProvisionWithoutGrants(APIModel):
+    mode: Literal["provision_without_grants"]
+
+
+class ProviderAdmissionSubjectAllowlist(APIModel):
+    mode: Literal["subject_allowlist"]
+    subjects: list[str]
+
+
+class ProviderCredentialInputKeep(APIModel):
+    action: Literal["keep"]
+
+
+class ProviderCredentialInputClear(APIModel):
+    action: Literal["clear"]
+
+
+class ProviderCredentialInputReference(APIModel):
+    action: Literal["reference"]
+    alias: str
+
+
+class ProviderCredentialInputReplace(APIModel):
+    action: Literal["replace"]
+    value: str
+
+
+class ProviderForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: str
+
+
+class ProviderMembershipLocalOnly(APIModel):
+    max_stale_seconds: Annotated[int, Field(ge=0)]
+    mode: Literal["local_only"]
+    refresh_interval_seconds: Annotated[int, Field(ge=0)]
+
+
+class ProviderMembershipProviderGroups(APIModel):
+    claim_pointer: str
+    claim_source: Literal["id_token", "userinfo", "profile"]
+    key_mode: Literal["full_path", "immutable_id"]
+    max_stale_seconds: Annotated[int, Field(ge=0)]
+    mode: Literal["provider_groups"]
+    refresh_interval_seconds: Annotated[int, Field(ge=0)]
 
 
 class QueryObservationCeilingsValue(APIModel):
@@ -790,10 +896,18 @@ class RetainedImportDetails(APIModel):
     permission_policy: Literal["abort", "continue"] | None = None
 
 
+class ReturnRegistration(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str
+    id: str
+    uri: str
+
+
 class RuntimeAuthenticationProviderRequestDeployment(APIModel):
     enabled: bool
     kind: Literal["ldap"]
     name: str
+    provider_id: UUID | None = None
     source: Literal["deployment"]
 
 
@@ -803,6 +917,7 @@ class RuntimeAuthenticationProviderRequestRuntime(APIModel):
     enabled: bool
     kind: Literal["ldap"]
     name: str
+    provider_id: UUID | None = None
     source: Literal["runtime"]
 
 
@@ -963,6 +1078,78 @@ class SecretSourceConfig(APIModel):
 
 class SecretStatus(APIModel):
     configured: bool
+
+
+class SecurityCandidateActivated(APIModel):
+    changed: bool
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    revision: Annotated[int, Field(ge=1)]
+
+
+class SecurityCandidateCheck(APIModel):
+    kind: str
+    provider_id: UUID | None = None
+    reason: str
+    status: str
+
+
+class SecurityCandidateGroupPreview(APIModel):
+    key: str
+    name: str
+
+
+class SecurityCandidateLdapVerification(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr
+    provider_id: UUID
+    username: str
+
+
+class SecurityCandidateProvider(APIModel):
+    kind: str
+    name: str
+    provider_id: UUID
+
+
+class SecurityCandidateVerificationPreview(APIModel):
+    admitted: bool
+    candidate_id: UUID
+    groups: list[SecurityCandidateGroupPreview]
+    issued_session: bool
+    membership: Literal["local_only", "complete"]
+    provider_id: UUID
+    provisioned: bool
+    subject: str
+
+
+class SecurityConfigurationCapabilities(APIModel):
+    activatable_provider_kinds: list[str]
+    candidate_endpoint: str
+    candidate_lifetime_seconds: int
+    configurable_provider_kinds: list[str]
+    deployment_locked_providers: list[str]
+    ldap_verification_timeout_seconds: Annotated[int, Field(ge=0)]
+    private_targets_allowed: bool
+    replacement_credentials_available: bool
+    treetop_connect_timeout_ceiling_ms: Annotated[int, Field(ge=0)]
+    treetop_request_timeout_ceiling_ms: Annotated[int, Field(ge=0)]
+    trust_profiles: list[str]
 
 
 class ServiceAccountPointResponse(APIModel):
@@ -1386,6 +1573,20 @@ class UserResponse(APIModel):
     updated_at: datetime
 
 
+class AuthenticationMethod(APIModel):
+    browser_available: bool
+    fresh_authentication: bool
+    interaction: Literal["credentials", "browser"]
+    kind: Literal["local", "ldap", "oidc", "oauth"]
+    name: str
+    provider_id: str
+
+
+class AuthenticationMethods(APIModel):
+    interaction_version: Annotated[int, Field(ge=0)]
+    methods: list[AuthenticationMethod]
+
+
 class AuthenticationSettingsRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: Annotated[int, Field(ge=1)]
@@ -1408,6 +1609,12 @@ class BackupDocument(APIModel):
     manifest: BackupManifest
     source_version: str
     state: BackupState
+
+
+class BrowserSettings(APIModel):
+    allow_loopback_http: bool
+    origin: str | None = None
+    return_targets: list[ReturnRegistration]
 
 
 class ClassKey(APIModel):
@@ -1558,6 +1765,7 @@ class CredentialApprovalRecord(APIModel):
     invalidated_at: datetime | None = None
     operation: str
     restore_job_id: RestoreJobID | None = None
+    security_candidate_id: UUID | None = None
     target_id: PrincipalID | None = None
     token_id: Annotated[int, Field(ge=1)]
 
@@ -1566,6 +1774,29 @@ class CredentialApprovalResponse(APIModel):
     approval: SecretStr
     record: CredentialApprovalRecord
     token_expires_at: datetime | None = None
+
+
+class CredentialOperationActivateSecurityCandidate(APIModel):
+    candidate_id: UUID
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    kind: Literal["activate_security_candidate"]
 
 
 class CredentialOperationConfirmRestore(APIModel):
@@ -2134,6 +2365,23 @@ class ImportWriteConditionIfRevision(APIModel):
     mode: Literal["if_revision"]
 
 
+class InteractionBegun(APIModel):
+    expires_at: datetime
+    id: UUID
+    interaction_version: Annotated[int, Field(ge=0)]
+    interval_seconds: Annotated[int, Field(ge=0)]
+    next: InteractionNextCredentials | InteractionNextBrowser
+    redemption_secret: Annotated[str, Field(pattern="^hai1\\.[0-9a-f]{64}$")]
+
+
+class InteractionStatus(APIModel):
+    approval_id: int | None = None
+    expires_at: datetime
+    id: UUID
+    session_id: UUID | None = None
+    state: Literal["pending", "ready", "denied", "expired", "cancelled", "consumed", "failed"]
+
+
 class LoginRateLimitConfig(APIModel):
     backend: str
     backoff_base_seconds: Annotated[int, Field(ge=0)]
@@ -2224,6 +2472,26 @@ class NewTokenRequest(APIModel):
     scope: TokenScopeDetails | None = None
 
 
+class OAuthProviderDefinition(APIModel):
+    admission: (
+        ProviderAdmissionExistingOnly
+        | ProviderAdmissionProvisionWithoutGrants
+        | ProviderAdmissionSubjectAllowlist
+    )
+    authorization_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    client_authentication: Literal["client_secret_basic", "client_secret_post"]
+    client_id: str
+    membership: ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
+    name_pointer: str
+    profile: Literal["github", "json_user"]
+    profile_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    profile_headers: dict[str, str] | None = None
+    scopes: list[str]
+    subject_pointer: str
+    subject_type: Literal["string", "integer"]
+    token_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+
+
 class ObjectAggregateDimensionValue(APIModel):
     field: str
     state: Literal["value", "null", "missing", "unavailable"]
@@ -2254,10 +2522,30 @@ class ObjectKey(APIModel):
     name: str
 
 
+class OidcProviderDefinition(APIModel):
+    admission: (
+        ProviderAdmissionExistingOnly
+        | ProviderAdmissionProvisionWithoutGrants
+        | ProviderAdmissionSubjectAllowlist
+    )
+    client_authentication: Literal["client_secret_basic", "client_secret_post"]
+    client_id: str
+    delegated_bearer: DelegatedBearerPolicy | None = None
+    issuer: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    membership: ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
+    retain_refresh_tokens: bool | None = None
+    scopes: list[str]
+    signing_algorithms: Annotated[
+        list[Literal["RS256", "ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]],
+        Field(max_length=5, min_length=1),
+    ]
+
+
 class PaginationSettingsRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     default_page_limit: Annotated[int, Field(ge=1, le=4294967295)]
     expected_revision: Annotated[int, Field(ge=1)]
+    max_page_limit: Annotated[int | None, Field(ge=1)] = None
 
 
 class PatchOperation2(RemoveOperation):
@@ -2525,9 +2813,13 @@ class RetainedExportDetails(APIModel):
 
 class RuntimeAuthenticationProviderStatus(APIModel):
     available: bool
+    credential_configured: bool
     definition_mutable: bool
     enabled: bool
+    kind: str
     name: str
+    provider_id: UUID | None = None
+    runtime_definition: dict[str, JsonValue] | None = None
     source: Literal["deployment", "runtime"]
 
 
@@ -2536,7 +2828,23 @@ class RuntimeSettingsChangeResponse(APIModel):
     changed_at: datetime
     correlation_id: str | None = None
     current: RuntimeSettingsValueResponse
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     previous: RuntimeSettingsValueResponse
     request_id: UUID | None = None
     revision: Annotated[int, Field(ge=1)]
@@ -2544,12 +2852,28 @@ class RuntimeSettingsChangeResponse(APIModel):
 
 class RuntimeSettingsDescriptor(APIModel):
     description: str
-    key: Literal["authentication", "authorization", "query_observations", "pagination"]
+    key: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     patch_supported: bool
     read_only_reason: str | None = None
     requires_local_admin: bool
     schema_: Annotated[dict[str, JsonValue], Field(alias="schema")]
-    takes_effect: Literal["next_request", "next_query"]
+    takes_effect: Literal["next_request", "next_query", "next_operation", "on_reconciliation"]
     title: str
 
 
@@ -2565,7 +2889,7 @@ class RuntimeSettingsOwnership(APIModel):
     restart_required: bool
     revision: ResourceRevision | None = None
     source: Literal["deployment", "runtime"]
-    takes_effect: Literal["next_request", "next_query"]
+    takes_effect: Literal["next_request", "next_query", "next_operation", "on_reconciliation"]
 
 
 class SchemaActivationRequest(APIModel):
@@ -2651,6 +2975,48 @@ class SearchHydrationResponse(APIModel):
     target_class_id: int
     truncated: bool
     version: Annotated[int, Field(ge=0)]
+
+
+class SecurityCandidateActivationRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: Annotated[int, Field(ge=1)]
+    verification_receipt: Annotated[str, Field(pattern="^hcv1\\.[0-9a-f]{64}$")]
+
+
+class SecurityCandidateReport(APIModel):
+    base_revision: Annotated[int, Field(ge=1)]
+    checks: list[SecurityCandidateCheck]
+    expires_at: datetime
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    id: UUID
+    providers: list[SecurityCandidateProvider]
+    state: str
+    verification_receipt: SecurityVerificationReceipt | None = None
+
+
+class SecurityCandidateRequestAuthorization(APIModel):
+    backend: Literal["local", "treetop"]
+    connection: AuthorizationConnection | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal["authorization"]
+    release_ownership: bool | None = None
+    source: Literal["deployment", "runtime"]
 
 
 class ServerConfig(APIModel):
@@ -2870,6 +3236,7 @@ class AuthenticationConfig(APIModel):
     active_token_hash_key_id: str
     admin_groupname: str
     admin_identity_scope: str | None = None
+    browser: BrowserSettings
     credential_activity_enabled: bool
     credential_activity_retention_days: int
     credential_activity_source_cap: Annotated[int, Field(ge=0)]
@@ -2901,6 +3268,7 @@ class AuthorizationSettingsReport(RuntimeSettingsOwnership):
     deployment_backend: str
     effective_backend: str
     runtime_backend: str | None = None
+    runtime_connection: AuthorizationConnection | None = None
 
 
 class BackupTaskDetails(APIModel):
@@ -2911,6 +3279,35 @@ class BackupTaskDetails(APIModel):
     output_url: str
     retained: RetainedBackupDetails | None = None
     sha256: str | None = None
+
+
+class BrowserProviderConfiguration1(OidcProviderDefinition):
+    credential: (
+        ProviderCredentialInputKeep
+        | ProviderCredentialInputClear
+        | ProviderCredentialInputReference
+        | ProviderCredentialInputReplace
+    )
+
+
+class BrowserProviderConfiguration2(OAuthProviderDefinition):
+    credential: (
+        ProviderCredentialInputKeep
+        | ProviderCredentialInputClear
+        | ProviderCredentialInputReference
+        | ProviderCredentialInputReplace
+    )
+
+
+class BrowserProviderRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    adopt_deployment: bool | None = None
+    configuration: BrowserProviderConfiguration1 | BrowserProviderConfiguration2 | None = None
+    enabled: bool
+    kind: Literal["oidc", "oauth"]
+    name: str
+    provider_id: UUID | None = None
+    source: Literal["deployment", "runtime"]
 
 
 class ClassFieldInventory(APIModel):
@@ -3463,8 +3860,8 @@ class ObjectSchemaEvidence(APIModel):
 
 class PaginationSettingsReport(RuntimeSettingsOwnership):
     constrained_by_ceiling: bool
-    deployment: PaginationPolicyValue
-    effective: PaginationPolicyValue
+    deployment: ClientPaginationConfig
+    effective: ClientPaginationConfig
     max_page_limit: Annotated[int, Field(ge=0)]
     runtime: PaginationPolicyValue | None = None
 
@@ -3518,16 +3915,40 @@ class QueryUsageSuggestion(APIModel):
     rationale: str
 
 
+class RuntimePolicyReport(RuntimeSettingsOwnership):
+    constrained_by_ceiling: bool
+    deployment: dict[str, JsonValue]
+    effective: dict[str, JsonValue]
+    runtime: dict[str, JsonValue] | None = None
+
+
 class RuntimeSettingsCatalogue(APIModel):
     groups: list[RuntimeSettingsDescriptor]
     schema_version: Annotated[int, Field(ge=0)]
+    security: SecurityConfigurationCapabilities
 
 
 class RuntimeSettingsGroupState(RuntimeSettingsOwnership):
     constrained_by_ceiling: bool
     deployment: dict[str, JsonValue] | None = None
     effective: dict[str, JsonValue]
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     replica: RuntimeSettingsReplicaStatus
     runtime: dict[str, JsonValue] | None = None
 
@@ -3536,6 +3957,7 @@ class RuntimeSettingsReport(APIModel):
     authentication: AuthenticationSettingsReport
     authorization: AuthorizationSettingsReport
     pagination: PaginationSettingsReport
+    policies: dict[str, RuntimePolicyReport]
     query_observations: QueryObservationSettingsReport
     replica: RuntimeSettingsReplicaStatus
 
@@ -3544,7 +3966,23 @@ class RuntimeSettingsUpdateResponse(APIModel):
     applied_by_responding_replica: bool
     changed: bool
     committed_revision: Annotated[int, Field(ge=1)]
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     settings: RuntimeSettingsReport
 
 
@@ -3597,6 +4035,26 @@ class SchemaWorkResponse(APIModel):
     uninspectable: Annotated[int, Field(ge=0)]
     upper_bound: int
     valid: Annotated[int, Field(ge=0)]
+
+
+class SecurityCandidateLdapVerificationResponse(APIModel):
+    candidate: SecurityCandidateReport
+    verification: SecurityCandidateVerificationPreview
+
+
+class SecurityCandidateRequestAuthentication(APIModel):
+    admin_password: str | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal["authentication"]
+    providers: (
+        list[
+            BrowserProviderRequest
+            | RuntimeAuthenticationProviderRequestDeployment
+            | RuntimeAuthenticationProviderRequestRuntime
+        ]
+        | None
+    ) = None
+    release_ownership: bool | None = None
 
 
 class StructuredRelatedPredicate(APIModel):
@@ -4008,6 +4466,30 @@ class HistoricalRelationships(APIModel):
     relations: list[HistoryResponseHistoricalRelation2 | HistoryResponseHistoricalRelation3]
 
 
+class InteractionBeginRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_id: UUID | None = None
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+    delivery: Literal["poll", "bff"]
+    interaction_mode: Literal["credentials", "browser"] | None = None
+    operation: (
+        CredentialOperationActivateSecurityCandidate
+        | CredentialOperationImportCredentials
+        | CredentialOperationConfirmRestore
+        | CredentialOperationCreateToken
+        | CredentialOperationRenewToken
+        | CredentialOperationCreateUser
+        | CredentialOperationUpdateUser
+        | None
+    ) = None
+    provider_id: Annotated[
+        str, Field(pattern="^(local|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
+    ]
+    purpose: Literal["login", "credential_approval", "provider_verification"]
+    return_nonce: str | None = None
+    return_target_id: str | None = None
+
+
 class StructuredSearchResponse(APIModel):
     kind: Literal[
         "collection", "class", "object", "audit_event", "user", "group", "service_account"
@@ -4029,7 +4511,8 @@ class StructuredSearchResponse(APIModel):
 class CredentialApprovalRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     operation: (
-        CredentialOperationImportCredentials
+        CredentialOperationActivateSecurityCandidate
+        | CredentialOperationImportCredentials
         | CredentialOperationConfirmRestore
         | CredentialOperationCreateToken
         | CredentialOperationRenewToken
@@ -4104,18 +4587,26 @@ class StructuredSearchRequest(APIModel):
     version: Annotated[int, Field(ge=1, le=1)]
 
 
+AuthenticationEndpoint: TypeAlias = Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+AuthenticationPurpose: TypeAlias = Literal["login", "credential_approval", "provider_verification"]
+BrowserProviderConfiguration: TypeAlias = (
+    BrowserProviderConfiguration1 | BrowserProviderConfiguration2
+)
+BrowserProviderKind: TypeAlias = Literal["oidc", "oauth"]
 CollectionID: TypeAlias = Annotated[int, Field(ge=1)]
 ComplianceStatus: TypeAlias = Literal["valid", "invalid", "pending", "not_required"]
 ComputedResultType: TypeAlias = Literal["string", "number", "integer", "boolean", "object", "array"]
 CredentialApprovalSecret: TypeAlias = SecretStr
 CredentialOperation: TypeAlias = (
-    CredentialOperationImportCredentials
+    CredentialOperationActivateSecurityCandidate
+    | CredentialOperationImportCredentials
     | CredentialOperationConfirmRestore
     | CredentialOperationCreateToken
     | CredentialOperationRenewToken
     | CredentialOperationCreateUser
     | CredentialOperationUpdateUser
 )
+Decision: TypeAlias = Literal["approve", "deny"]
 EventDeliveryPurpose: TypeAlias = Literal["event", "test"]
 EventDeliveryStatus: TypeAlias = Literal["pending", "in_flight", "succeeded", "failed", "dead"]
 EventEntityId: TypeAlias = Annotated[int, Field(ge=1)]
@@ -4205,6 +4696,19 @@ ImportPrincipalSubtype: TypeAlias = (
 ImportWriteCondition: TypeAlias = (
     ImportWriteConditionCreateOnly | ImportWriteConditionOverwrite | ImportWriteConditionIfRevision
 )
+InteractionCompleted: TypeAlias = (
+    SessionResponse | CredentialApprovalResponse | SecurityCandidateLdapVerificationResponse
+)
+InteractionDelivery: TypeAlias = Literal["poll", "bff"]
+InteractionNext: TypeAlias = InteractionNextCredentials | InteractionNextBrowser
+InteractionSecret: TypeAlias = Annotated[str, Field(pattern="^hai1\\.[0-9a-f]{64}$")]
+InteractionStatusState: TypeAlias = Literal[
+    "pending", "ready", "denied", "expired", "cancelled", "consumed", "failed"
+]
+MembershipClaimSource: TypeAlias = Literal["id_token", "userinfo", "profile"]
+MembershipKeyMode: TypeAlias = Literal["full_path", "immutable_id"]
+OAuthProfile: TypeAlias = Literal["github", "json_user"]
+OAuthSubjectType: TypeAlias = Literal["string", "integer"]
 ObjectAggregateMeasureOperation: TypeAlias = Literal["sum", "average", "min", "max"]
 ObjectAggregateMeasureState: TypeAlias = Literal["value", "empty"]
 ObjectAggregateValueState: TypeAlias = Literal["value", "null", "missing", "unavailable"]
@@ -4220,6 +4724,9 @@ ObjectDataPatchDocument: TypeAlias = Annotated[
     Field(max_length=1000),
 ]
 ObjectRelationLimit: TypeAlias = Annotated[int, Field(ge=1)]
+OidcSigningAlgorithm: TypeAlias = Literal["RS256", "ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]
+PasswordInteractionMode: TypeAlias = Literal["credentials", "browser"]
+PasswordProviderKind: TypeAlias = Literal["local", "ldap", "oidc", "oauth"]
 PatchOperation: TypeAlias = (
     PatchOperation1
     | PatchOperation2
@@ -4277,6 +4784,19 @@ PrincipalSettingsPatchDocument: TypeAlias = Annotated[
 ]
 ProfilePreset: TypeAlias = Literal["strict", "balanced", "expansive"]
 ProfileSuggestionStatus: TypeAlias = Literal["candidate", "blocked", "insufficient"]
+ProviderAdmission: TypeAlias = (
+    ProviderAdmissionExistingOnly
+    | ProviderAdmissionProvisionWithoutGrants
+    | ProviderAdmissionSubjectAllowlist
+)
+ProviderClientAuthentication: TypeAlias = Literal["client_secret_basic", "client_secret_post"]
+ProviderCredentialInput: TypeAlias = (
+    ProviderCredentialInputKeep
+    | ProviderCredentialInputClear
+    | ProviderCredentialInputReference
+    | ProviderCredentialInputReplace
+)
+ProviderMembership: TypeAlias = ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
 QueryUsageAnalysisStatus: TypeAlias = Literal["unavailable", "insufficient_evidence", "complete"]
 QueryUsageCompatibility: TypeAlias = Literal["compatible", "incompatible", "unknown"]
 QueryUsageOperation: TypeAlias = Literal["equals", "gt", "gte", "lt", "lte", "between"]
@@ -4314,9 +4834,25 @@ RuntimeAuthenticationProviderRequest: TypeAlias = (
 )
 RuntimeAuthorizationBackend: TypeAlias = Literal["local", "treetop"]
 RuntimeSettingsApplicationStatus: TypeAlias = Literal["not_loaded", "current", "stale"]
-RuntimeSettingsEffect: TypeAlias = Literal["next_request", "next_query"]
+RuntimeSettingsEffect: TypeAlias = Literal[
+    "next_request", "next_query", "next_operation", "on_reconciliation"
+]
 RuntimeSettingsGroup: TypeAlias = Literal[
-    "authentication", "authorization", "query_observations", "pagination"
+    "authentication",
+    "authorization",
+    "query_observations",
+    "pagination",
+    "observability",
+    "network",
+    "query_limits",
+    "tasks",
+    "remote_calls",
+    "tokens",
+    "login_rate_limit",
+    "events",
+    "exports",
+    "backups",
+    "restores",
 ]
 RuntimeSettingsSource: TypeAlias = Literal["deployment", "runtime"]
 SchemaActivationPolicy: TypeAlias = Literal["reject_incompatible", "allow_pending"]
@@ -4340,6 +4876,16 @@ SchemaRevision: TypeAlias = Annotated[int, Field(ge=1)]
 SchemaRevisionStatus: TypeAlias = Literal["staged", "active", "retired", "abandoned"]
 SchemaWorkKind: TypeAlias = Literal["impact", "revalidation"]
 SchemaWorkStatus: TypeAlias = Literal["running", "failed", "complete", "cancelled", "superseded"]
+SecurityCandidateProviderRequest: TypeAlias = (
+    BrowserProviderRequest
+    | RuntimeAuthenticationProviderRequestDeployment
+    | RuntimeAuthenticationProviderRequestRuntime
+)
+SecurityCandidateRequest: TypeAlias = (
+    SecurityCandidateRequestAuthentication | SecurityCandidateRequestAuthorization
+)
+SecurityConfigurationSource: TypeAlias = Literal["deployment", "runtime"]
+SecurityVerificationReceipt: TypeAlias = Annotated[str, Field(pattern="^hcv1\\.[0-9a-f]{64}$")]
 StructuredClassSelector: TypeAlias = StructuredClassSelectorId | StructuredClassSelectorName
 StructuredSearchExpression: TypeAlias = (
     StructuredSearchExpressionAnd

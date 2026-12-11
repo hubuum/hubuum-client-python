@@ -180,6 +180,43 @@ def consumer(fixture, binary, mode, profile, results):
             config.unlink(missing_ok=True)
 
 
+def verify_server(source, image_name, released_server):
+    server_commit = subprocess.check_output(
+        ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
+    ).strip()
+    release = SOURCE["release_verification"] if released_server else None
+    expected_source = release["server_source"] if release else SOURCE["accepted_server_source"]
+    if server_commit != expected_source:
+        raise RuntimeError("Server fixture checkout is not the accepted source")
+    fixtures = release["fixture_sha256"] if release else SOURCE["source_live_fixture_sha256"]
+    for relative, expected in fixtures.items():
+        if hashlib.sha256((source / relative).read_bytes()).hexdigest() != expected:
+            raise RuntimeError("Server fixture source differs from accepted candidate")
+    image = json.loads(
+        subprocess.check_output(["docker", "image", "inspect", image_name], text=True)
+    )[0]
+    digests = {entry.split("@")[-1] for entry in image.get("RepoDigests", [])}
+    if release:
+        qualified = (
+            {"digest": release["image_digest"], "source": server_commit}
+            if release["image_digest"] in digests
+            else None
+        )
+    else:
+        qualified = next(
+            (
+                pin
+                for pin in SOURCE["qualified_server_images"]
+                if image["Id"] in (pin.get("docker_image_id"), pin["manifest"], pin["config"])
+                or pin["manifest"] in digests
+            ),
+            None,
+        )
+    if qualified is None:
+        raise RuntimeError("Server image does not match an allowed immutable input")
+    return server_commit, qualified
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server-source", required=True, type=Path)
@@ -187,31 +224,10 @@ def main():
     parser.add_argument("--consumer", required=True, type=Path)
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--profile", choices=("id_token", "userinfo", "oauth"), required=True)
+    parser.add_argument("--released-server", action="store_true")
     args = parser.parse_args()
     source = args.server_source.resolve()
-    server_commit = subprocess.check_output(
-        ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
-    ).strip()
-    if server_commit != SOURCE["accepted_server_source"]:
-        raise RuntimeError("Server fixture checkout is not the accepted source")
-    for relative, expected in SOURCE["source_live_fixture_sha256"].items():
-        if hashlib.sha256((source / relative).read_bytes()).hexdigest() != expected:
-            raise RuntimeError("Server fixture source differs from accepted candidate")
-    image = json.loads(
-        subprocess.check_output(["docker", "image", "inspect", args.image], text=True)
-    )[0]
-    digests = {entry.split("@")[-1] for entry in image.get("RepoDigests", [])}
-    qualified = next(
-        (
-            pin
-            for pin in SOURCE["qualified_server_images"]
-            if image["Id"] in (pin.get("docker_image_id"), pin["manifest"], pin["config"])
-            or pin["manifest"] in digests
-        ),
-        None,
-    )
-    if qualified is None:
-        raise RuntimeError("Server image is not a qualified immutable candidate")
+    server_commit, qualified = verify_server(source, args.image, args.released_server)
     sys.path.insert(0, str(source / "tests/python"))
     module = importlib.import_module(
         "integration.oauth" if args.profile == "oauth" else "integration.keycloak"

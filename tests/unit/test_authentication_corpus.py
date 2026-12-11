@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from runpy import run_path
 from typing import Any
 
 import httpx
@@ -45,6 +48,45 @@ IDS = {
         start=1,
     )
 }
+
+
+def test_release_driver_rejects_unpinned_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = tmp_path / "fixture.py"
+    fixture.write_text("# fixture\n")
+    values = run_path(str(ROOT / "integration/authentication.py"))
+    main = values["main"]
+    source = dict(values["SOURCE"])
+    source["release_verification"] = {
+        "server_source": "release-commit",
+        "image_digest": "sha256:expected",
+        "fixture_sha256": {"fixture.py": hashlib.sha256(fixture.read_bytes()).hexdigest()},
+    }
+    monkeypatch.setitem(main.__globals__, "SOURCE", source)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "driver",
+            "--released-server",
+            "--server-source",
+            str(tmp_path),
+            "--image",
+            "unqualified:tag",
+            "--consumer",
+            str(tmp_path / "consumer"),
+            "--profile",
+            "oauth",
+            "--evidence",
+            str(tmp_path / "evidence"),
+        ],
+    )
+    outputs = iter(["release-commit\n", json.dumps([{"Id": "sha256:other", "RepoDigests": []}])])
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: next(outputs))
+    with pytest.raises(RuntimeError, match="does not match an allowed immutable input"):
+        main()
+    assert not (tmp_path / "evidence").exists()
 
 
 def materialize(value: Any, offset: timedelta | None = None) -> Any:

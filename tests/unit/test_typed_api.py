@@ -12,6 +12,7 @@ import pytest
 from pydantic import BaseModel, PrivateAttr, SecretStr, TypeAdapter, ValidationError
 
 from hubuum_client import (
+    APIError,
     AsyncClient,
     ClassRelationCreate,
     ClassRelationUpdate,
@@ -71,8 +72,14 @@ def example(schema: dict[str, Any], seen: tuple[str, ...] = ()) -> Any:
             return "2026-10-22T12:00:00+00:00"
         if schema.get("format") == "uuid":
             return "00000000-0000-4000-8000-000000000001"
-        if schema.get("pattern", "").startswith("^hca1"):
-            return "hca1." + "a" * 64
+        if schema.get("format") == "uri":
+            return "https://hubuum.test/"
+        pattern = schema.get("pattern", "")
+        for prefix in ("hca1", "hai1", "hcv1"):
+            if pattern.startswith("^" + prefix):
+                return prefix + "." + "a" * 64
+        if pattern.startswith("^(local|"):
+            return "local"
         return "sample"[: schema.get("maxLength", 6)]
     return None
 
@@ -94,12 +101,45 @@ def test_every_operation_and_schema_has_a_typed_public_surface() -> None:
             assert all(value is not Any for value in hints.values())
 
 
+@pytest.mark.parametrize("value", ["not-a-url", "https://hubuum.test/" + "a" * 2048])
+def test_authentication_endpoint_rejects_invalid_urls(value: str) -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(models.AuthenticationEndpoint).validate_python(value)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_typed_interaction_forwards_optional_bearer(asynchronous: bool) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-token"
+        return httpx.Response(
+            201, json=example(DOCUMENT["components"]["schemas"]["InteractionBegun"])
+        )
+
+    client = (AsyncClient if asynchronous else Client)(
+        "https://hubuum.test", token="test-token", transport=httpx.MockTransport(handle)
+    )
+    try:
+        body = models.InteractionBeginRequest.model_validate(
+            example(DOCUMENT["components"]["schemas"]["InteractionBeginRequest"])
+        )
+        response = await resolve(
+            client.api.auth.post_auth_interactions(
+                body=body, options=OpenAPIOptions(use_bearer=True)
+            )
+        )
+        assert response.status_code == 201
+    finally:
+        await resolve(client.close())
+
+
 def operation_fixture(operation: dict[str, Any]) -> tuple[str, str | None, Any, str | None, Any]:
     responses = {
         status: response
         for status, response in operation["responses"].items()
-        if status.startswith("2")
+        if status.startswith("2") or status == "303"
     }
+    if not responses:
+        responses = {"409": operation["responses"]["409"]}
     status, response = next(iter(responses.items()))
     response_media = next(iter(response.get("content", {})), None)
     response_data = (
@@ -135,6 +175,15 @@ def operation_arguments(
     return arguments
 
 
+def assert_request_body(request: httpx.Request, body_media: str | None, request_body: Any) -> None:
+    if body_media:
+        assert request.headers["content-type"] == body_media
+        if body_media == "application/x-www-form-urlencoded":
+            assert dict(httpx.QueryParams(request.content)) == request_body
+        else:
+            assert json.loads(request.content) == request_body
+
+
 @pytest.mark.parametrize("operation_id", tuple(COVERAGE))
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
@@ -152,9 +201,7 @@ async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
             assert "authorization" not in request.headers
         else:
             assert request.headers["authorization"] == "Bearer test-token"
-        if body_media:
-            assert request.headers["content-type"] == body_media
-            assert json.loads(request.content) == request_body
+        assert_request_body(request, body_media, request_body)
         headers = {"X-Next-Cursor": "next", "X-Total-Count": "17", "ETag": '"revision"'}
         if response_media:
             headers["content-type"] = response_media
@@ -169,6 +216,12 @@ async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
         entry = COVERAGE[operation_id]
         method = getattr(getattr(client.api, entry["service"]), entry["method"])
         arguments = operation_arguments(method, operation, body_media, request_body)
+        if status == "409":
+            with pytest.raises(APIError) as error:
+                await resolve(method(**arguments))
+            assert error.value.status_code == 409
+            assert len(calls) == 1
+            return
         result = method(**arguments)
         if response_media == "text/event-stream":
             if asynchronous:

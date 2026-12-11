@@ -1,8 +1,8 @@
 # External authentication (project candidate)
 
-These additions belong to `project/auth-support` and require the accepted auth
-project server candidate. The released v0.0.22 API and compatibility image remain
-pinned. The server performs OIDC/OAuth exchange and maps upstream identity; the
+These additions belong to `project/auth-support` and were qualified against the
+accepted auth project candidate. The unreleased contract now targets v0.0.25;
+final release qualification remains pending. The server performs OIDC/OAuth exchange and maps upstream identity; the
 Python client never accepts upstream tokens or identity claims as login input.
 
 ## Discover and continue explicitly
@@ -141,11 +141,14 @@ uv run python tests/integration/authentication.py \
 ```
 
 Repeat with `userinfo` and `oauth`. Both sync and async modes run for each
-profile. Private configuration and CA keys stay inside the disposable fixture
+profile. To qualify the released v0.0.25 image instead, supply
+`--released-server`, the v0.0.25 source checkout and the image digest recorded
+under `release_verification`; the driver verifies all fixture hashes before
+starting containers. Private configuration and CA keys stay inside the disposable fixture
 root and are removed afterward; reports retain only source/image pins and check
 names. Browser events contain public verification instructions only. Previews
 must leave six identity/session tables unchanged; renewal must retain the exact
 session family and principal while rotating access credentials. The driver also
 checks fresh approval or explicit OAuth rejection, logout, repeat identity and
 local recovery. These project tests supplement the full canonical
-`./scripts/run-e2e-tests.sh` v0.0.22 core/recovery suite.
+`./scripts/run-e2e-tests.sh` v0.0.25 core/recovery suite.

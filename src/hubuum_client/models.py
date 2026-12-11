@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import (
+    AnyUrl,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -109,6 +110,8 @@ def _api_json_default(value: object) -> str:
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, AnyUrl):
         return str(value)
     raise TypeError("Unsupported API payload value")
 

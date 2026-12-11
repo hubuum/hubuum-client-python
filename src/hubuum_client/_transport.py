@@ -201,11 +201,22 @@ def json_body(value: BaseModel | Mapping[str, Any] | list[Any] | None) -> Any:
     return value
 
 
+def form_body(value: Any) -> dict[str, str]:
+    """Validate form fields without exposing rejected values."""
+    if not isinstance(value, Mapping) or not all(
+        isinstance(key, str) and isinstance(item, str) for key, item in value.items()
+    ):
+        raise ValueError("Form bodies must contain only string fields")
+    return dict(value)
+
+
 def _sensitive_key(value: object) -> bool:
     if not isinstance(value, str):
         return False
     normalized = value.casefold().replace("-", "_")
-    return any(part in normalized for part in _SENSITIVE_KEY_PARTS)
+    return normalized in {"code", "csrf", "state", "user_code"} or any(
+        part in normalized for part in _SENSITIVE_KEY_PARTS
+    )
 
 
 def _collect_sensitive_values(value: Any, result: set[str], *, sensitive: bool = False) -> None:
@@ -284,7 +295,12 @@ def _response_request_secrets(response: httpx.Response) -> set[str]:
     request = response.request
     body: Any = None
     with suppress(UnicodeDecodeError, ValueError):
-        body = json.loads(request.content) if request.content else None
+        if request.headers.get("content-type", "").split(";", 1)[0] == (
+            "application/x-www-form-urlencoded"
+        ):
+            body = dict(httpx.QueryParams(request.content))
+        else:
+            body = json.loads(request.content) if request.content else None
     return sensitive_request_values(request.headers, body, request.url.params)
 
 
@@ -582,6 +598,7 @@ def api_options(  # noqa: PLR0913 -- path, query and header controls are indepen
         headers=dict(headers),
         content_type=extra.content_type or content_type,
         accept=selected_accept,
+        use_bearer=extra.use_bearer,
     )
 
 
@@ -590,7 +607,7 @@ def decode_api_response(
 ) -> APIResponse[APIValueT]:
     """Validate a contract response without retaining secret-bearing failures."""
     try:
-        if response.status_code in {204, 205} or (not response.content and "" in adapters):
+        if response.status_code in {204, 205, 303} or (not response.content and "" in adapters):
             body = adapters[""].validate_python(None)
         else:
             media = response.headers.get("content-type", "").split(";", 1)[0].strip().casefold()

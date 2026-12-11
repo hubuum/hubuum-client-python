@@ -82,7 +82,7 @@ class AdminAPI:
         *,
         query: controls.AdminDeleteRuntimeSettingsAuthenticationQuery,
         options: OpenAPIOptions | None = None,
-    ) -> APIResponse[models.RuntimeSettingsUpdateResponse]:
+    ) -> APIResponse[None]:
         """DELETE operation.
 
         /api/v1/admin/runtime-settings/authentication
@@ -99,18 +99,11 @@ class AdminAPI:
         response = self._client.openapi._response(
             "deleteApiV1AdminRuntimeSettingsAuthentication", json=None, options=prepared
         )
-        return decode_api_response(
-            response,
-            {
-                "application/json": TypeAdapter[models.RuntimeSettingsUpdateResponse](
-                    models.RuntimeSettingsUpdateResponse
-                )
-            },
-        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def post_runtime_settings_authentication_preflight(
         self, *, body: models.AuthenticationSettingsRequest, options: OpenAPIOptions | None = None
-    ) -> APIResponse[models.RuntimeSettingsUpdateResponse]:
+    ) -> APIResponse[None]:
         """POST operation.
 
         /api/v1/admin/runtime-settings/authentication/preflight
@@ -138,18 +131,11 @@ class AdminAPI:
             ),
             options=prepared,
         )
-        return decode_api_response(
-            response,
-            {
-                "application/json": TypeAdapter[models.RuntimeSettingsUpdateResponse](
-                    models.RuntimeSettingsUpdateResponse
-                )
-            },
-        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def put_runtime_settings_authorization(
         self, *, body: models.AuthorizationSettingsRequest, options: OpenAPIOptions | None = None
-    ) -> APIResponse[models.RuntimeSettingsUpdateResponse]:
+    ) -> APIResponse[None]:
         """PUT operation.
 
         /api/v1/admin/runtime-settings/authorization
@@ -177,21 +163,14 @@ class AdminAPI:
             ),
             options=prepared,
         )
-        return decode_api_response(
-            response,
-            {
-                "application/json": TypeAdapter[models.RuntimeSettingsUpdateResponse](
-                    models.RuntimeSettingsUpdateResponse
-                )
-            },
-        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def delete_runtime_settings_authorization(
         self,
         *,
         query: controls.AdminDeleteRuntimeSettingsAuthorizationQuery,
         options: OpenAPIOptions | None = None,
-    ) -> APIResponse[models.RuntimeSettingsUpdateResponse]:
+    ) -> APIResponse[None]:
         """DELETE operation.
 
         /api/v1/admin/runtime-settings/authorization
@@ -208,14 +187,7 @@ class AdminAPI:
         response = self._client.openapi._response(
             "deleteApiV1AdminRuntimeSettingsAuthorization", json=None, options=prepared
         )
-        return decode_api_response(
-            response,
-            {
-                "application/json": TypeAdapter[models.RuntimeSettingsUpdateResponse](
-                    models.RuntimeSettingsUpdateResponse
-                )
-            },
-        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
 
     def get_runtime_settings_history_by_group(
         self,
@@ -417,6 +389,160 @@ class AdminAPI:
             },
         )
 
+    def post_runtime_settings_security_candidates(
+        self, *, body: models.SecurityCandidateRequest, options: OpenAPIOptions | None = None
+    ) -> APIResponse[models.SecurityCandidateReport]:
+        """POST operation.
+
+        /api/v1/admin/runtime-settings/security-candidates
+        """
+        prepared = api_options(
+            "postApiV1AdminRuntimeSettingsSecurityCandidates",
+            {},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AdminRuntimeSettingsSecurityCandidates",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.SecurityCandidateRequest](
+                        models.SecurityCandidateRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.SecurityCandidateReport](
+                    models.SecurityCandidateReport
+                )
+            },
+        )
+
+    def get_runtime_settings_security_candidates_by_id(
+        self, id_: str, *, options: OpenAPIOptions | None = None
+    ) -> APIResponse[models.SecurityCandidateReport]:
+        """GET operation.
+
+        /api/v1/admin/runtime-settings/security-candidates/{id}
+        """
+        prepared = api_options(
+            "getApiV1AdminRuntimeSettingsSecurityCandidatesById",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type=None,
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "getApiV1AdminRuntimeSettingsSecurityCandidatesById", json=None, options=prepared
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.SecurityCandidateReport](
+                    models.SecurityCandidateReport
+                )
+            },
+        )
+
+    def post_runtime_settings_security_candidates_by_id_activate(
+        self,
+        id_: str,
+        *,
+        body: models.SecurityCandidateActivationRequest,
+        header: controls.AdminPostRuntimeSettingsSecurityCandidatesByIdActivateHeader,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.SecurityCandidateActivated]:
+        """POST operation.
+
+        /api/v1/admin/runtime-settings/security-candidates/{id}/activate
+        """
+        prepared = api_options(
+            "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate",
+            {"id": id_},
+            None,
+            header,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.SecurityCandidateActivationRequest](
+                        models.SecurityCandidateActivationRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.SecurityCandidateActivated](
+                    models.SecurityCandidateActivated
+                )
+            },
+        )
+
+    def post_runtime_settings_security_candidates_by_id_verify_ldap(
+        self,
+        id_: str,
+        *,
+        body: models.SecurityCandidateLdapVerification,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.SecurityCandidateLdapVerificationResponse]:
+        """POST operation.
+
+        /api/v1/admin/runtime-settings/security-candidates/{id}/verify-ldap
+        """
+        prepared = api_options(
+            "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.SecurityCandidateLdapVerification](
+                        models.SecurityCandidateLdapVerification
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.SecurityCandidateLdapVerificationResponse](
+                    models.SecurityCandidateLdapVerificationResponse
+                )
+            },
+        )
+
     def get_runtime_settings_by_group(
         self, group: models.RuntimeSettingsGroup, *, options: OpenAPIOptions | None = None
     ) -> APIResponse[models.RuntimeSettingsGroupState]:
@@ -441,6 +567,38 @@ class AdminAPI:
             {
                 "application/json": TypeAdapter[models.RuntimeSettingsGroupState](
                     models.RuntimeSettingsGroupState
+                )
+            },
+        )
+
+    def delete_runtime_settings_by_group(
+        self,
+        group: models.RuntimeSettingsGroup,
+        *,
+        query: controls.AdminDeleteRuntimeSettingsByGroupQuery,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.RuntimeSettingsUpdateResponse]:
+        """DELETE operation.
+
+        /api/v1/admin/runtime-settings/{group}
+        """
+        prepared = api_options(
+            "deleteApiV1AdminRuntimeSettingsByGroup",
+            {"group": group},
+            query,
+            None,
+            options,
+            content_type=None,
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "deleteApiV1AdminRuntimeSettingsByGroup", json=None, options=prepared
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.RuntimeSettingsUpdateResponse](
+                    models.RuntimeSettingsUpdateResponse
                 )
             },
         )
@@ -492,6 +650,431 @@ class AdminAPI:
 class AuthAPI:
     def __init__(self, client: Client) -> None:
         self._client = client
+
+    def get_auth_callbacks_by_provider_id(
+        self,
+        provider_id: str,
+        *,
+        query: controls.AuthGetCallbacksByProviderIdQuery,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[None]:
+        """GET operation.
+
+        /api/v1/auth/callbacks/{provider_id}
+        """
+        prepared = api_options(
+            "getApiV1AuthCallbacksByProviderId",
+            {"provider_id": provider_id},
+            query,
+            None,
+            options,
+            content_type=None,
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "getApiV1AuthCallbacksByProviderId", json=None, options=prepared
+        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
+
+    def post_auth_interactions(
+        self, *, body: models.InteractionBeginRequest, options: OpenAPIOptions | None = None
+    ) -> APIResponse[models.InteractionBegun]:
+        """POST operation.
+
+        /api/v1/auth/interactions
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractions",
+            {},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractions",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionBeginRequest](
+                        models.InteractionBeginRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {"application/json": TypeAdapter[models.InteractionBegun](models.InteractionBegun)},
+        )
+
+    def get_auth_interactions_browser(
+        self, *, options: OpenAPIOptions | None = None
+    ) -> APIResponse[str]:
+        """GET operation.
+
+        /api/v1/auth/interactions/browser
+        """
+        prepared = api_options(
+            "getApiV1AuthInteractionsBrowser",
+            {},
+            None,
+            None,
+            options,
+            content_type=None,
+            accept="text/html",
+        )
+        response = self._client.openapi._response(
+            "getApiV1AuthInteractionsBrowser", json=None, options=prepared
+        )
+        return decode_api_response(response, {"text/html": TypeAdapter[str](str)})
+
+    def post_auth_interactions_browser(
+        self, *, body: models.CodeForm, options: OpenAPIOptions | None = None
+    ) -> APIResponse[None]:
+        """POST operation.
+
+        /api/v1/auth/interactions/browser
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsBrowser",
+            {},
+            None,
+            None,
+            options,
+            content_type="application/x-www-form-urlencoded",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsBrowser",
+            json=api_body(
+                body,
+                {
+                    "application/x-www-form-urlencoded": TypeAdapter[models.CodeForm](
+                        models.CodeForm
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
+
+    def get_auth_interactions_browser_by_id(
+        self, id_: str, *, options: OpenAPIOptions | None = None
+    ) -> APIResponse[str]:
+        """GET operation.
+
+        /api/v1/auth/interactions/browser/{id}
+        """
+        prepared = api_options(
+            "getApiV1AuthInteractionsBrowserById",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type=None,
+            accept="text/html",
+        )
+        response = self._client.openapi._response(
+            "getApiV1AuthInteractionsBrowserById", json=None, options=prepared
+        )
+        return decode_api_response(response, {"text/html": TypeAdapter[str](str)})
+
+    def post_auth_interactions_browser_by_id_credentials(
+        self, id_: str, *, body: models.CredentialsForm, options: OpenAPIOptions | None = None
+    ) -> APIResponse[None]:
+        """POST operation.
+
+        /api/v1/auth/interactions/browser/{id}/credentials
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsBrowserByIdCredentials",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/x-www-form-urlencoded",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsBrowserByIdCredentials",
+            json=api_body(
+                body,
+                {
+                    "application/x-www-form-urlencoded": TypeAdapter[models.CredentialsForm](
+                        models.CredentialsForm
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
+
+    def post_auth_interactions_browser_by_id_decision(
+        self, id_: str, *, body: models.DecisionForm, options: OpenAPIOptions | None = None
+    ) -> APIResponse[str | None]:
+        """POST operation.
+
+        /api/v1/auth/interactions/browser/{id}/decision
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsBrowserByIdDecision",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/x-www-form-urlencoded",
+            accept="text/html",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsBrowserByIdDecision",
+            json=api_body(
+                body,
+                {
+                    "application/x-www-form-urlencoded": TypeAdapter[models.DecisionForm](
+                        models.DecisionForm
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response, {"text/html": TypeAdapter[str | None](str), "": TypeAdapter[str | None](None)}
+        )
+
+    def post_auth_interactions_browser_by_id_provider(
+        self, id_: str, *, body: models.ProviderForm, options: OpenAPIOptions | None = None
+    ) -> APIResponse[str]:
+        """POST operation.
+
+        /api/v1/auth/interactions/browser/{id}/provider
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsBrowserByIdProvider",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/x-www-form-urlencoded",
+            accept="text/html",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsBrowserByIdProvider",
+            json=api_body(
+                body,
+                {
+                    "application/x-www-form-urlencoded": TypeAdapter[models.ProviderForm](
+                        models.ProviderForm
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(response, {"text/html": TypeAdapter[str](str)})
+
+    def post_auth_interactions_by_id_cancel(
+        self,
+        id_: str,
+        *,
+        body: models.InteractionClientRequest,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[None]:
+        """POST operation.
+
+        /api/v1/auth/interactions/{id}/cancel
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsByIdCancel",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsByIdCancel",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionClientRequest](
+                        models.InteractionClientRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
+
+    def post_auth_interactions_by_id_complete(
+        self,
+        id_: str,
+        *,
+        body: models.InteractionClientRequest,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.InteractionCompleted]:
+        """POST operation.
+
+        /api/v1/auth/interactions/{id}/complete
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsByIdComplete",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsByIdComplete",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionClientRequest](
+                        models.InteractionClientRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.InteractionCompleted](
+                    models.InteractionCompleted
+                )
+            },
+        )
+
+    def post_auth_interactions_by_id_credentials(
+        self,
+        id_: str,
+        *,
+        body: models.InteractionCredentialsRequest,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.InteractionStatus]:
+        """POST operation.
+
+        /api/v1/auth/interactions/{id}/credentials
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsByIdCredentials",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsByIdCredentials",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionCredentialsRequest](
+                        models.InteractionCredentialsRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {"application/json": TypeAdapter[models.InteractionStatus](models.InteractionStatus)},
+        )
+
+    def post_auth_interactions_by_id_issued_session_revoke(
+        self,
+        id_: str,
+        *,
+        body: models.InteractionClientRequest,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[None]:
+        """POST operation.
+
+        /api/v1/auth/interactions/{id}/issued-session/revoke
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsByIdIssuedSessionRevoke",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsByIdIssuedSessionRevoke",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionClientRequest](
+                        models.InteractionClientRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(response, {"": TypeAdapter[None](None)})
+
+    def post_auth_interactions_by_id_status(
+        self,
+        id_: str,
+        *,
+        body: models.InteractionClientRequest,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[models.InteractionStatus]:
+        """POST operation.
+
+        /api/v1/auth/interactions/{id}/status
+        """
+        prepared = api_options(
+            "postApiV1AuthInteractionsByIdStatus",
+            {"id": id_},
+            None,
+            None,
+            options,
+            content_type="application/json",
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "postApiV1AuthInteractionsByIdStatus",
+            json=api_body(
+                body,
+                {
+                    "application/json": TypeAdapter[models.InteractionClientRequest](
+                        models.InteractionClientRequest
+                    )
+                },
+                content_type=prepared.content_type,
+                optional=False,
+            ),
+            options=prepared,
+        )
+        return decode_api_response(
+            response,
+            {"application/json": TypeAdapter[models.InteractionStatus](models.InteractionStatus)},
+        )
 
     def post_auth_login(
         self, *, body: models.SessionLoginRequest, options: OpenAPIOptions | None = None
@@ -633,6 +1216,34 @@ class AuthAPI:
         return decode_api_response(
             response,
             {"application/json": TypeAdapter[models.MessageResponse](models.MessageResponse)},
+        )
+
+    def get_auth_methods(
+        self, *, options: OpenAPIOptions | None = None
+    ) -> APIResponse[models.AuthenticationMethods]:
+        """GET operation.
+
+        /api/v1/auth/methods
+        """
+        prepared = api_options(
+            "getApiV1AuthMethods",
+            {},
+            None,
+            None,
+            options,
+            content_type=None,
+            accept="application/json",
+        )
+        response = self._client.openapi._response(
+            "getApiV1AuthMethods", json=None, options=prepared
+        )
+        return decode_api_response(
+            response,
+            {
+                "application/json": TypeAdapter[models.AuthenticationMethods](
+                    models.AuthenticationMethods
+                )
+            },
         )
 
     def get_auth_providers(

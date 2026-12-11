@@ -55,12 +55,15 @@ def class_name(name: str) -> str:
 
 def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
     result = copy.deepcopy(document)
+    uri_schemas: list[dict[str, Any]] = []
 
     def visit(value: Any, field: str = "") -> None:
         if isinstance(value, list):
             for item in value:
                 visit(item, field)
         elif isinstance(value, dict):
+            if value.get("format") == "uri":
+                uri_schemas.append(value)
             for key in ("description", "example", "examples"):
                 value.pop(key, None)
             if value.get("type") == "object" and "properties" not in value:
@@ -90,6 +93,11 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
 
     visit(result)
     schemas = result["components"]["schemas"]
+    if len(uri_schemas) != 1 or uri_schemas[0] is not schemas["AuthenticationEndpoint"]:
+        raise ValueError("URI schema constraints need explicit reconciliation")
+    # The generator drops maxLength from AnyUrl; apply it to the generated
+    # annotations with Pydantic's UrlConstraints instead.
+    schemas["AuthenticationEndpoint"].pop("maxLength")
     for name in ("CredentialApprovalSecret", "RefreshToken"):
         schemas[name] = {"type": "string", "format": "password"}
     # The index asks the generator to resolve every named schema as a field,
@@ -143,6 +151,20 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         check=True,
     )
     tree = ast.parse(output.read_text())
+    endpoint_limit = document["components"]["schemas"]["AuthenticationEndpoint"]["maxLength"]
+
+    class ConstrainAuthenticationEndpoint(ast.NodeTransformer):
+        def visit_Name(self, node: ast.Name) -> ast.expr:
+            if node.id == "AnyUrl":
+                return ast.copy_location(
+                    ast.parse(
+                        f"Annotated[AnyUrl, UrlConstraints(max_length={endpoint_limit})]",
+                        mode="eval",
+                    ).body,
+                    node,
+                )
+            return node
+
     index = next(
         node
         for node in tree.body
@@ -168,9 +190,9 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
             rebuilds.append(ast.unparse(node))
         else:
-            kept.append(ast.unparse(node))
+            kept.append(ast.unparse(ConstrainAuthenticationEndpoint().visit(node)))
     declarations = [
-        f"{name}: TypeAlias = {ast.unparse(annotation)}"
+        f"{name}: TypeAlias = {ast.unparse(ConstrainAuthenticationEndpoint().visit(annotation))}"
         for name, annotation in aliases.items()
         if not (isinstance(annotation, ast.Name) and annotation.id == name)
     ]
@@ -182,6 +204,7 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         text,
     )
     text = text.replace("from pydantic import ", "from pydantic import JsonValue, ")
+    text = text.replace("from pydantic import ", "from pydantic import UrlConstraints, ")
     # All explicit schema names are public, including aliases eliminated by
     # root-model collapsing. Forward references are rebuilt after the aliases.
     result = re.sub(
@@ -384,7 +407,7 @@ from . import models
             responses: dict[str, str] = {}
             empty = False
             for status, response in op["responses"].items():
-                if status.startswith("2"):
+                if status.startswith("2") or status == "303":
                     if not response.get("content"):
                         empty = True
                     for media, value in response.get("content", {}).items():

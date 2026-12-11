@@ -15,9 +15,19 @@ All notable changes to this project are documented here. The format follows
   unsupported OAuth outcomes, and runtime LDAP/OIDC/OAuth candidate creation,
   write-only credentials, non-provisioning previews and approved activation.
 - Separate accepted project OpenAPI/48-vector pins, secret-safe validation and
-  independent live Keycloak/OAuth consumers. The released v0.0.22 contract and
-  immutable compatibility baseline remain unchanged; no stable support or real
-  GitHub client qualification is claimed by these additions.
+  independent live Keycloak/OAuth consumers. No stable support or real GitHub
+  client qualification is claimed by these additions.
+
+### Changed
+
+- The unreleased server contract target is v0.0.25, with 291 operations and 485
+  schemas. Final release qualification is pending.
+- **Breaking server behavior:** direct authentication preflight/reset and
+  authorization replacement/reset return conflicts. Migrate to verified
+  security candidates, using `release_ownership` for deployment resets.
+- Generic browser operations encode forms, preserve cookies and expose `303`
+  responses without following them. Interaction bearer authentication is
+  opt-in; interaction-secret operations do not inject the client bearer.
 
 ### Fixed
 
