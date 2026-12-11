@@ -265,6 +265,7 @@ class APIResponse(Generic[_APIValueT]):
     body: _APIValueT = dataclass_field(repr=False)
     status_code: int
     headers: Mapping[str, str] = dataclass_field(repr=False)
+    set_cookies: tuple[str, ...] = dataclass_field(default=(), repr=False)
 
     @property
     def next_cursor(self) -> str | None:

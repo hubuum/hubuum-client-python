@@ -636,6 +636,15 @@ def api_options(  # noqa: PLR0913 -- path, query and header controls are indepen
     )
 
 
+def api_response(body: APIValueT, response: httpx.Response) -> APIResponse[APIValueT]:
+    return APIResponse(
+        body,
+        response.status_code,
+        MappingProxyType(dict(response.headers)),
+        tuple(response.headers.get_list("set-cookie")),
+    )
+
+
 def decode_api_response(
     response: httpx.Response, adapters: Mapping[str, TypeAdapter[APIValueT]]
 ) -> APIResponse[APIValueT]:
@@ -659,7 +668,7 @@ def decode_api_response(
             "Response does not match the typed API contract",
         )
     else:
-        return APIResponse(body, response.status_code, MappingProxyType(dict(response.headers)))
+        return api_response(body, response)
     raise error
 
 

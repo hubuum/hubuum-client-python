@@ -70,8 +70,10 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
                 value.setdefault("additionalProperties", {})
             kind = value.get("type", [])
             if (kind == "string" or "string" in kind) and (
-                field
+                value.get("writeOnly") is True
+                or field
                 in {
+                    "csrf",
                     "password",
                     "password_hash",
                     "admin_password",

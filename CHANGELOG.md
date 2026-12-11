@@ -42,6 +42,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Hosted browser form submissions send the target origin. Both OpenAPI interfaces
+  expose individual response cookies in `set_cookies`, including expiry dates.
+- **Breaking change for typed model consumers.** Provider credential replacement
+  values and hosted form CSRF tokens now use `SecretStr`. Use `wire_payload()`
+  for transmission and `get_secret_value()` for explicit access.
+
 - Authentication candidates accept a write-only administrator password for secret
   references and serialize deployment-owned LDAP selections correctly. Browser
   verification supports a public origin separate from the API address.

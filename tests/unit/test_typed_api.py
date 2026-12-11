@@ -340,6 +340,15 @@ async def test_invalid_response_and_request_diagnostics_are_secret_safe(asynchro
         await resolve(client.close())
 
 
+def test_provider_replacement_keeps_write_only_value_secret() -> None:
+    model = models.ProviderCredentialInputReplace.model_validate(
+        {"action": "replace", "value": "replacement-fixture"}
+    )
+    assert isinstance(model.value, SecretStr)
+    assert "replacement-fixture" not in model.model_dump_json()
+    assert model.wire_payload()["value"] == "replacement-fixture"
+
+
 def test_secret_models_and_arbitrary_json_preserve_wire_shapes() -> None:
     value = models.SessionLoginRequest(client_id="sdk", name="alice", password="private-password")
     assert "private-password" not in repr(value)

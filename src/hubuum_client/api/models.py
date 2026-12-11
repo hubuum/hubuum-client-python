@@ -103,7 +103,7 @@ class ClientPaginationConfig(APIModel):
 
 class CodeForm(APIModel):
     model_config = ConfigDict(extra="forbid")
-    csrf: str
+    csrf: SecretStr
     user_code: str
 
 
@@ -155,7 +155,7 @@ class CredentialSourceResponse(APIModel):
 
 class CredentialsForm(APIModel):
     model_config = ConfigDict(extra="forbid")
-    csrf: str
+    csrf: SecretStr
     name: str
     password: SecretStr
 
@@ -184,7 +184,7 @@ class DbStateResponse(APIModel):
 
 class DecisionForm(APIModel):
     model_config = ConfigDict(extra="forbid")
-    csrf: str
+    csrf: SecretStr
     decision: Literal["approve", "deny"]
 
 
@@ -700,12 +700,12 @@ class ProviderCredentialInputReference(APIModel):
 
 class ProviderCredentialInputReplace(APIModel):
     action: Literal["replace"]
-    value: str
+    value: SecretStr
 
 
 class ProviderForm(APIModel):
     model_config = ConfigDict(extra="forbid")
-    csrf: str
+    csrf: SecretStr
 
 
 class ProviderMembershipLocalOnly(APIModel):
