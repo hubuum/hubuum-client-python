@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Generated credential approvals, interaction secrets and verification receipts
+  validate their protocol prefix and use Pydantic `SecretStr`. Use
+  `get_secret_value()` for explicit access and `wire_payload()` for transmission.
+
+
 - Project-only matching sync/async provider discovery, owned login/verification
   interactions, bounded polling, single-attempt completion with issued-family
   cleanup, and ordinary serialized session renewal.

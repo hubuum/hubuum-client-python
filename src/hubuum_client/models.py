@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     AnyUrl,
     AwareDatetime,
     BaseModel,
@@ -171,6 +172,31 @@ OidcIssuer: TypeAlias = Annotated[
     str,
     Field(max_length=_MAX_OIDC_ISSUER_BYTES, json_schema_extra={"format": "uri"}),
     BeforeValidator(_exact_oidc_issuer),
+]
+
+
+_AUTH_PROOF_LENGTH = 69
+
+
+def _valid_authentication_proof(value: SecretStr, prefix: str) -> SecretStr:
+    raw = value.get_secret_value()
+    if (
+        len(raw) != _AUTH_PROOF_LENGTH
+        or not raw.startswith(prefix)
+        or any(char not in "0123456789abcdef" for char in raw[len(prefix) :])
+    ):
+        raise ValueError("Invalid authentication proof")
+    return value
+
+
+ApprovalProof: TypeAlias = Annotated[
+    SecretStr, AfterValidator(lambda value: _valid_authentication_proof(value, "hca1."))
+]
+InteractionProof: TypeAlias = Annotated[
+    SecretStr, AfterValidator(lambda value: _valid_authentication_proof(value, "hai1."))
+]
+VerificationProof: TypeAlias = Annotated[
+    SecretStr, AfterValidator(lambda value: _valid_authentication_proof(value, "hcv1."))
 ]
 
 
@@ -2690,19 +2716,7 @@ class RuntimeSettingsUpdateResponse(HubuumModel):
 
 AuthenticationProviderKind: TypeAlias = Literal["local", "ldap", "oidc", "oauth"]
 SecuritySettingsGroup: TypeAlias = Literal["authentication", "authorization"]
-_AUTH_PROOF_LENGTH = 69
 _MAX_PROVIDER_NAME_BYTES = 255
-
-
-def _valid_authentication_proof(value: SecretStr, prefix: str) -> SecretStr:
-    raw = value.get_secret_value()
-    if (
-        len(raw) != _AUTH_PROOF_LENGTH
-        or not raw.startswith(prefix)
-        or any(char not in "0123456789abcdef" for char in raw[len(prefix) :])
-    ):
-        raise ValueError("Invalid authentication proof")
-    return value
 
 
 class AuthenticationMethod(APIModel):

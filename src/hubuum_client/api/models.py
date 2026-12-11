@@ -10,7 +10,13 @@ from pydantic import AnyUrl, ConfigDict, Field, JsonValue, SecretStr, UrlConstra
 from typing_extensions import TypeAliasType
 
 from hubuum_client._missing import MISSING
-from hubuum_client.models import APIModel, OidcIssuer
+from hubuum_client.models import (
+    APIModel,
+    ApprovalProof,
+    InteractionProof,
+    OidcIssuer,
+    VerificationProof,
+)
 
 
 class AddOperation(APIModel):
@@ -1772,7 +1778,7 @@ class CredentialApprovalRecord(APIModel):
 
 
 class CredentialApprovalResponse(APIModel):
-    approval: SecretStr
+    approval: ApprovalProof
     record: CredentialApprovalRecord
     token_expires_at: datetime | None = None
 
@@ -2372,7 +2378,7 @@ class InteractionBegun(APIModel):
     interaction_version: Annotated[int, Field(ge=0)]
     interval_seconds: Annotated[int, Field(ge=0)]
     next: InteractionNextCredentials | InteractionNextBrowser
-    redemption_secret: Annotated[str, Field(pattern="^hai1\\.[0-9a-f]{64}$")]
+    redemption_secret: InteractionProof
 
 
 class InteractionStatus(APIModel):
@@ -2981,7 +2987,7 @@ class SearchHydrationResponse(APIModel):
 class SecurityCandidateActivationRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: Annotated[int, Field(ge=1)]
-    verification_receipt: Annotated[str, Field(pattern="^hcv1\\.[0-9a-f]{64}$")]
+    verification_receipt: VerificationProof
 
 
 class SecurityCandidateReport(APIModel):
@@ -4599,7 +4605,7 @@ BrowserProviderKind: TypeAlias = Literal["oidc", "oauth"]
 CollectionID: TypeAlias = Annotated[int, Field(ge=1)]
 ComplianceStatus: TypeAlias = Literal["valid", "invalid", "pending", "not_required"]
 ComputedResultType: TypeAlias = Literal["string", "number", "integer", "boolean", "object", "array"]
-CredentialApprovalSecret: TypeAlias = SecretStr
+CredentialApprovalSecret: TypeAlias = ApprovalProof
 CredentialOperation: TypeAlias = (
     CredentialOperationActivateSecurityCandidate
     | CredentialOperationImportCredentials
@@ -4704,7 +4710,7 @@ InteractionCompleted: TypeAlias = (
 )
 InteractionDelivery: TypeAlias = Literal["poll", "bff"]
 InteractionNext: TypeAlias = InteractionNextCredentials | InteractionNextBrowser
-InteractionSecret: TypeAlias = Annotated[str, Field(pattern="^hai1\\.[0-9a-f]{64}$")]
+InteractionSecret: TypeAlias = InteractionProof
 InteractionStatusState: TypeAlias = Literal[
     "pending", "ready", "denied", "expired", "cancelled", "consumed", "failed"
 ]
@@ -4888,7 +4894,7 @@ SecurityCandidateRequest: TypeAlias = (
     SecurityCandidateRequestAuthentication | SecurityCandidateRequestAuthorization
 )
 SecurityConfigurationSource: TypeAlias = Literal["deployment", "runtime"]
-SecurityVerificationReceipt: TypeAlias = Annotated[str, Field(pattern="^hcv1\\.[0-9a-f]{64}$")]
+SecurityVerificationReceipt: TypeAlias = VerificationProof
 StructuredClassSelector: TypeAlias = StructuredClassSelectorId | StructuredClassSelectorName
 StructuredSearchExpression: TypeAlias = (
     StructuredSearchExpressionAnd

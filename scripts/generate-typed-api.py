@@ -99,8 +99,7 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
     # The generator drops maxLength from AnyUrl; apply it to the generated
     # annotations with Pydantic's UrlConstraints instead.
     schemas["AuthenticationEndpoint"].pop("maxLength")
-    for name in ("CredentialApprovalSecret", "RefreshToken"):
-        schemas[name] = {"type": "string", "format": "password"}
+    schemas["RefreshToken"] = {"type": "string", "format": "password"}
     # The index asks the generator to resolve every named schema as a field,
     # including collapsed unions, enums and scalar aliases. It is not shipped.
     schemas["ContractSchemaIndex"] = {
@@ -155,7 +154,32 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
     tree = ast.parse(output.read_text())
     endpoint_limit = document["components"]["schemas"]["AuthenticationEndpoint"]["maxLength"]
 
-    class ConstrainAuthenticationEndpoint(ast.NodeTransformer):
+    proof_types = {
+        document["components"]["schemas"][schema]["pattern"]: alias
+        for schema, alias in [
+            ("CredentialApprovalSecret", "ApprovalProof"),
+            ("InteractionSecret", "InteractionProof"),
+            ("SecurityVerificationReceipt", "VerificationProof"),
+        ]
+    }
+
+    class WireAnnotations(ast.NodeTransformer):
+        def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+            if (
+                isinstance(node.value, ast.Name)
+                and node.value.id == "Annotated"
+                and isinstance(node.slice, ast.Tuple)
+            ):
+                for marker in node.slice.elts[1:]:
+                    if not isinstance(marker, ast.Call):
+                        continue
+                    for argument in marker.keywords:
+                        if argument.arg == "pattern" and isinstance(argument.value, ast.Constant):
+                            alias = proof_types.get(argument.value.value)
+                            if alias is not None:
+                                return ast.copy_location(ast.Name(id=alias, ctx=ast.Load()), node)
+            return self.generic_visit(node)
+
         def visit_AnnAssign(self, node: ast.AnnAssign) -> ast.AST:
             # Nullable fields already represent both omission (via fields_set)
             # and explicit null. Keep their existing None default.
@@ -235,9 +259,9 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
             rebuilds.append(ast.unparse(node))
         else:
-            kept.append(ast.unparse(ConstrainAuthenticationEndpoint().visit(node)))
+            kept.append(ast.unparse(WireAnnotations().visit(node)))
     declarations = [
-        f"{name}: TypeAlias = {ast.unparse(ConstrainAuthenticationEndpoint().visit(annotation))}"
+        f"{name}: TypeAlias = {ast.unparse(WireAnnotations().visit(annotation))}"
         for name, annotation in aliases.items()
         if not (isinstance(annotation, ast.Name) and annotation.id == name)
     ]
@@ -248,7 +272,8 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
     )
     text = text.replace(
         "from hubuum_client.models import APIModel",
-        "from hubuum_client.models import APIModel, OidcIssuer",
+        "from hubuum_client.models import APIModel, ApprovalProof, InteractionProof, "
+        "OidcIssuer, VerificationProof",
     )
     text = re.sub(r"\bAny\b", "JsonValue", text)
     text = re.sub(

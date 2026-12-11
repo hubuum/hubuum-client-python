@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr, TypeAdapter, ValidationError
 
 from hubuum_client import (
     ActivateSecurityCandidateOperation,
@@ -19,6 +19,7 @@ from hubuum_client import (
     SecurityCandidateReport,
     SecurityCandidateRequest,
 )
+from hubuum_client.api import models as api_models
 from hubuum_client.api.models import OidcProviderDefinition, SecurityCandidateRequestAuthentication
 
 
@@ -400,3 +401,21 @@ def test_direct_activation_operations_validate_without_retaining_receipts(
     assert "private-" not in str(failed.value.errors())
     assert "hcv1." not in str(failed.value.errors())
     assert failed.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("name", "prefix"),
+    [
+        ("CredentialApprovalSecret", "hca1."),
+        ("InteractionSecret", "hai1."),
+        ("SecurityVerificationReceipt", "hcv1."),
+    ],
+)
+def test_generated_proof_types_validate_format_and_redact_values(name: str, prefix: str) -> None:
+    adapter = TypeAdapter(getattr(api_models, name))
+    value = prefix + "a" * 64
+    secret = adapter.validate_python(value)
+    assert secret.get_secret_value() == value
+    assert value not in repr(secret)
+    with pytest.raises(ValidationError):
+        adapter.validate_python(prefix + "x" * 64)
