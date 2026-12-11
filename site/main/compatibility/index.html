@@ -579,10 +579,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#authentication-project-candidate" class="md-nav__link">
+  <a href="#earlier-authentication-project-qualification" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Authentication project candidate
+        Earlier authentication project qualification
       </span>
     </span>
   </a>
@@ -1465,10 +1465,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#authentication-project-candidate" class="md-nav__link">
+  <a href="#earlier-authentication-project-qualification" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Authentication project candidate
+        Earlier authentication project qualification
       </span>
     </span>
   </a>
@@ -1720,6 +1720,12 @@
 </thead>
 <tbody>
 <tr>
+<td>0.0.16</td>
+<td><a href="https://github.com/hubuum/hubuum/tree/v0.0.25"><code>v0.0.25</code></a></td>
+<td>Verified</td>
+<td><a href="../compatibility-evidence/#v0025-target">60 core, 4 recovery and 70 external authentication checks</a></td>
+</tr>
+<tr>
 <td>0.0.15</td>
 <td><a href="https://github.com/hubuum/hubuum/tree/v0.0.22"><code>v0.0.22</code></a></td>
 <td>Verified</td>
@@ -1819,14 +1825,14 @@ an immutable multi-platform image:</p>
 <p>The tag identifies the supported server release; the digest prevents that tag
 from resolving to different content later. The same reference is stored in
 <code>src/hubuum_client/_constants.py</code>, the e2e wrapper, and CI.</p>
-<h2 id="authentication-project-candidate">Authentication project candidate<a class="headerlink" href="#authentication-project-candidate" title="Permanent link">&para;</a></h2>
+<h2 id="earlier-authentication-project-qualification">Earlier authentication project qualification<a class="headerlink" href="#earlier-authentication-project-qualification" title="Permanent link">&para;</a></h2>
 <p>The <code>project/auth-support</code> branch has an additional project-only contract pinned
 in <a href="../authentication-project-source.json">authentication-project-source.json</a>.
 It records accepted server source, tested merge, CI artifact archive checksum,
 production manifests/configs, live fixture hashes, canonical OpenAPI checksum and
 the separate 32-operation snapshot. All 48 shared wire cases are consumed by the
 unit suite. This snapshot records the earlier project candidate separately from
-the unreleased v0.0.25 contract; published 0.0.15 compatibility is unchanged.</p>
+the released v0.0.25 contract documented above.</p>
 <p>See <a href="../authentication/">external authentication</a> for supported client flows and
 reproduction. Native Keycloak ID-token/UserInfo and synthetic OAuth qualification
 passed <strong>66/66 checks</strong> on clean source <code>e89eefd5d2f242f0cca422bc71db06a0e6a906a7</code>:
@@ -1851,23 +1857,22 @@ async types for all 291 operations and 485 schemas in the development contract. 
 <a href="../typed-api/">typed API usage</a> and the <a href="../typed-operations/">operation table</a>.
 Existing convenience services retain their established return types.</p>
 <h2 id="before-upgrading">Before upgrading<a class="headerlink" href="#before-upgrading" title="Permanent link">&para;</a></h2>
-<p>Client 0.0.15 targets server v0.0.22 with matching sync and async behavior.
+<p>Client 0.0.16 targets server v0.0.25 with matching sync and async behavior.
 Use <a href="../credentials/">credential approvals</a> before protected mutations and
 <a href="../schema/">schema evolution</a> when changing validation policy on populated
-classes. The registered OpenAPI surface covers all 272 operations; dedicated
+classes. The registered OpenAPI surface covers all 291 operations; dedicated
 typed services and generic operation calls are distinguished in the API guides.</p>
-<p>The unreleased development version targets v0.0.25; qualification is pending.
-On v0.0.25, direct authentication preflight/reset and authorization
+<p>On v0.0.25, direct authentication preflight/reset and authorization
 replacement/reset return conflicts. Migrate those operations to verified
 security candidates and use <code>release_ownership</code> for deployment resets.</p>
-<p>Stop old API and worker processes, apply the server v0.0.22 migrations and role
+<p>Stop old API and worker processes, apply the server v0.0.25 migrations and role
 grants during a quiet period, then
 start matching API, worker, template-worker, and restore-executor binaries.
 Provide writable temporary disk for backup and restore spooling and keep a
 pre-upgrade backup for rollback. Backup output remains format 10; restore input
 supports formats 6–10. Follow the
-<a href="https://hubuum.github.io/hubuum/v0.0.22/deployment/">server deployment guide</a>
-and <a href="https://hubuum.github.io/hubuum/v0.0.22/backup-restore/">backup compatibility</a>.</p>
+<a href="https://hubuum.github.io/hubuum/v0.0.25/deployment/">server deployment guide</a>
+and <a href="https://hubuum.github.io/hubuum/v0.0.25/backup-restore/">backup compatibility</a>.</p>
 <p><strong>Breaking client migration:</strong> replace generated <code>get_query_observations</code> and
 <code>put_query_observations</code> calls with the runtime-settings helpers below. Read
 ownership and revisions from the group, rather than the removed override field.

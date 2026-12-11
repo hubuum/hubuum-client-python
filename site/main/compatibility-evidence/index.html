@@ -1080,6 +1080,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#v0025-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        v0.0.25 target
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#v0022-target" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1439,6 +1450,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#v0025-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        v0.0.25 target
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#v0022-target" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1668,6 +1690,12 @@
 </thead>
 <tbody>
 <tr>
+<td>0.0.16</td>
+<td><a href="https://github.com/hubuum/hubuum/tree/v0.0.25"><code>v0.0.25</code></a></td>
+<td>Verified</td>
+<td><a href="#v0025-target">60 core, 4 recovery and 70 external authentication checks</a></td>
+</tr>
+<tr>
 <td>0.0.15</td>
 <td><a href="https://github.com/hubuum/hubuum/tree/v0.0.22"><code>v0.0.22</code></a></td>
 <td>Verified</td>
@@ -1767,6 +1795,14 @@ multi-platform image:</p>
 <p>The tag identifies the supported server release; the digest prevents that tag
 from resolving to different content later. The corresponding release tags retain that reference in
 <code>src/hubuum_client/_constants.py</code>, the e2e wrapper, and CI.</p>
+<h2 id="v0025-target">v0.0.25 target<a class="headerlink" href="#v0025-target" title="Permanent link">&para;</a></h2>
+<p>The tagged server contract covers 291 operations and 485 named schemas. Its SHA-256 is
+<code>4098983c0e86375a41d8c5e0f922c90e569bb7590a8ff2b5ac52a5acb93ea6f9</code>
+at server commit <code>ccf4f8456f24f6136286e82cda30fddfa3981a5a</code>. The immutable
+server image is <code>ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888</code>.</p>
+<p>The pinned suite passed 60 core and four recovery tests. Synchronous and
+asynchronous installed-wheel consumers passed 70 checks across Keycloak
+ID-token, UserInfo and synthetic OAuth configurations. See the <a href="https://github.com/hubuum/hubuum-client-python/pull/100">reviewed qualification</a>.</p>
 <h2 id="v0022-target">v0.0.22 target<a class="headerlink" href="#v0022-target" title="Permanent link">&para;</a></h2>
 <p>Client 0.0.15 targets the 272-operation, 431-schema contract from server v0.0.22.
 OpenAPI revision: <code>242285411044459c3ac73563d9338905f3b4f377</code>.

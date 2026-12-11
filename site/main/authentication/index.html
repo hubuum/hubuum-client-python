@@ -1411,14 +1411,14 @@
   
 
 
-<h1 id="external-authentication-project-candidate">External authentication (project candidate)<a class="headerlink" href="#external-authentication-project-candidate" title="Permanent link">&para;</a></h1>
+<h1 id="external-authentication">External authentication<a class="headerlink" href="#external-authentication" title="Permanent link">&para;</a></h1>
 <p>For low-level hosted browser operations, point a client at the public browser
 URL. Form submissions default to that URL's origin. Forward each entry of
 <code>response.set_cookies</code> as its own <code>Set-Cookie</code> header. A web application
 submitting on a browser's behalf must validate its incoming origin and CSRF token.</p>
-<p>These additions belong to <code>project/auth-support</code> and were qualified against the
-accepted auth project candidate. The unreleased contract now targets v0.0.25;
-final release qualification remains pending. The server performs OIDC/OAuth exchange and maps upstream identity; the
+<p>Python client 0.0.16 supports these flows on Hubuum v0.0.25. See
+<a href="../compatibility-evidence/#v0025-target">release verification</a>.</p>
+<p>The server performs OIDC/OAuth exchange and maps upstream identity; the
 Python client never accepts upstream tokens or identity claims as login input.</p>
 <h2 id="discover-and-continue-explicitly">Discover and continue explicitly<a class="headerlink" href="#discover-and-continue-explicitly" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
