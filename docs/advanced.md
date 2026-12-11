@@ -40,7 +40,7 @@ the attribute is `None` when the header is absent or malformed.
 
 ## Complete OpenAPI operation surface
 
-The Hubuum v0.0.22 OpenAPI contract contains 272 operations. Every operation is
+The Hubuum v0.0.25 OpenAPI contract contains 291 operations. Every operation is
 registered by its exact `operationId`, HTTP method, path template, request
 media types, and authentication policy:
 
@@ -118,8 +118,15 @@ with client.openapi.stream(
 
 Use `async with` and `async for` for the asynchronous client. The operation
 manifest is compared with the immutable server OpenAPI document in CI,
-including request and successful-response media types; all 272 operations must
+including request and successful-response media types and authentication; all 291 operations must
 match exactly.
+
+For browser forms and `303` responses, use `call_response()` to retain the
+status and headers without following the redirect. Cookie handling stays with
+the HTTP client. Interaction-secret operations use the caller-supplied
+`Authorization: Hubuum-Interaction ...` header, never the client bearer.
+Interaction creation omits bearer authentication unless
+`OpenAPIOptions(use_bearer=True)` is supplied.
 
 ## Webhook notifications and system subscriptions
 

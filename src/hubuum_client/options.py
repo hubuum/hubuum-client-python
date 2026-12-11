@@ -46,3 +46,4 @@ class OpenAPIOptions:
     headers: Mapping[str, str] | None = field(default=None, repr=False)
     accept: str | None = None
     content_type: str | None = None
+    use_bearer: bool = False

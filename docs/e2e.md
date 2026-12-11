@@ -2,7 +2,7 @@
 
 The e2e suite builds the project wheel, installs that artifact into an isolated
 virtual environment, and exercises the installed distribution against a real
-Hubuum v0.0.22 server and PostgreSQL database. It covers public probes, login,
+Hubuum v0.0.25 server and PostgreSQL database. It covers public probes, login,
 public configuration, typed CRUD, natural-key addressing, forced multi-page
 cursor traversal and metadata, typed nested object-data filters (including
 scalar, numeric, array, structure, null, combined, and network cases),
@@ -102,7 +102,7 @@ also checks the generated container name and matching local mapped URL.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `HUBUUM_E2E_SERVER_IMAGE` | Override the server image | Immutable v0.0.22 tag and digest |
+| `HUBUUM_E2E_SERVER_IMAGE` | Override the server image | Immutable v0.0.25 tag and digest |
 | `HUBUUM_E2E_POSTGRES_IMAGE` | Override PostgreSQL | `postgres:18` |
 | `HUBUUM_E2E_CONTAINER_RUNTIME` | Select `docker` or `podman` | Auto-detected |
 | `HUBUUM_E2E_PYTHON` | Interpreter used for the isolated wheel environment | `python3` |
@@ -137,11 +137,11 @@ between the client and server.
 
 ## Session API verification
 
-The complete pinned v0.0.22 suite requires session checks in both runtimes.
+The complete pinned v0.0.25 suite requires session checks in both runtimes.
 They exercise real rotation, family replay invalidation, and logout without
 waiting for the access-token deadline.
 
-For focused iteration against a caller-managed disposable v0.0.22 server, run:
+For focused iteration against a caller-managed disposable v0.0.25 server, run:
 
 ```bash
 HUBUUM_E2E_BASE_URL=http://127.0.0.1:8080 \

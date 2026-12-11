@@ -25,7 +25,7 @@ client/server pair. The current server target is selected by tag and locked to
 an immutable multi-platform image:
 
 ```text
-ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b
+ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888
 ```
 
 The tag identifies the supported server release; the digest prevents that tag
@@ -39,8 +39,8 @@ in [authentication-project-source.json](authentication-project-source.json).
 It records accepted server source, tested merge, CI artifact archive checksum,
 production manifests/configs, live fixture hashes, canonical OpenAPI checksum and
 the separate 32-operation snapshot. All 48 shared wire cases are consumed by the
-unit suite. This snapshot supplements the unchanged released 272-operation
-manifest; it does not regenerate or reclassify v0.0.22 compatibility.
+unit suite. This snapshot records the earlier project candidate separately from
+the unreleased v0.0.25 contract; published 0.0.15 compatibility is unchanged.
 
 See [external authentication](authentication.md) for supported client flows and
 reproduction. Native Keycloak ID-token/UserInfo and synthetic OAuth qualification
@@ -65,7 +65,7 @@ are temporary CI inputs and must be requalified after expiry or source drift.
 ## Typed parity
 
 The `client.api` interface, available since 0.0.13, provides matching sync and
-async types for all 272 operations and 431 schemas in this pinned contract. See
+async types for all 291 operations and 485 schemas in the development contract. See
 [typed API usage](typed-api.md) and the [operation table](typed-operations.md).
 Existing convenience services retain their established return types.
 
@@ -76,6 +76,11 @@ Use [credential approvals](credentials.md) before protected mutations and
 [schema evolution](schema.md) when changing validation policy on populated
 classes. The registered OpenAPI surface covers all 272 operations; dedicated
 typed services and generic operation calls are distinguished in the API guides.
+
+The unreleased development version targets v0.0.25; qualification is pending.
+On v0.0.25, direct authentication preflight/reset and authorization
+replacement/reset return conflicts. Migrate those operations to verified
+security candidates and use `release_ownership` for deployment resets.
 
 Stop old API and worker processes, apply the server v0.0.22 migrations and role
 grants during a quiet period, then

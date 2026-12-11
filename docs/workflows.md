@@ -2,7 +2,7 @@
 
 The convenience services below are available on both `Client` and `AsyncClient`.
 Await asynchronous network calls; service selection itself does not perform IO.
-They use the committed Hubuum v0.0.22 contract. Response types are the exact
+They use the committed Hubuum v0.0.25 development contract. Response types are the exact
 models in `hubuum_client.api.models`, except task and export results, which use
 `Task` and `ExportOutput` from the existing convenience API.
 

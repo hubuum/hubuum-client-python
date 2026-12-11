@@ -43,6 +43,27 @@ class AdminDeleteRuntimeSettingsQueryObservationsQuery(APIModel):
     expected_revision: models.ResourceRevision
 
 
+class AdminPostRuntimeSettingsSecurityCandidatesByIdActivateHeader(APIModel):
+    """Immutable operation parameters; omitted fields are not sent."""
+
+    x_hubuum_credential_approval: Annotated[str, Field(alias="X-Hubuum-Credential-Approval")]
+
+
+class AdminDeleteRuntimeSettingsByGroupQuery(APIModel):
+    """Immutable operation parameters; omitted fields are not sent."""
+
+    expected_revision: models.ResourceRevision
+
+
+class AuthGetCallbacksByProviderIdQuery(APIModel):
+    """Immutable operation parameters; omitted fields are not sent."""
+
+    state: str
+    code: str | None = None
+    iss: str | None = None
+    error: str | None = None
+
+
 class ClassesListQuery(APIModel):
     """Immutable operation parameters; omitted fields are not sent."""
 

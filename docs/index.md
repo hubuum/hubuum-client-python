@@ -33,7 +33,7 @@ with Client("https://hubuum.example.com") as client:
 - **Predictable typing.** Request and response bodies are Pydantic v2 models;
   resource identities use distinct `NewType` declarations.
 - **Runtime parity.** `Client` and `AsyncClient` expose matching resources,
-  errors, authentication behavior, pagination semantics, and all 272 pinned
+  errors, authentication behavior, pagination semantics, and all 291 development
   OpenAPI operations.
 - **Secure defaults.** TLS validation is enabled, tokens and credentials are
   redacted, and raw requests cannot switch origin or traverse URL paths.
@@ -53,8 +53,8 @@ measures, task events, import v2, and exports. Health, readiness, and public
 configuration are available before authentication.
 
 The [`client.api` interface](typed-api.md) provides matching sync and
-async types for all 272 operations and 431 named schemas in the immutable
-v0.0.22 specification, including administrative domains. Existing convenience
+async types for all 291 operations and 485 named schemas in the immutable
+v0.0.25 development specification, including administrative domains. Existing convenience
 services remain available. The `openapi` service also exposes every operation
 by `operationId` for callers that need generic JSON, text, or byte values.
 CI checks both interfaces against the authoritative server contract.

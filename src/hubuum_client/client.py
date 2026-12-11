@@ -23,6 +23,7 @@ from ._sessions import SessionState, validate_client_id
 from ._transport import (
     decode_json,
     decode_model,
+    form_body,
     json_body,
     normalize_base_url,
     prepare_request_headers,
@@ -330,7 +331,7 @@ class Client:
 
     @property
     def openapi(self) -> OpenAPIOperations:
-        """Return the complete operation-ID interface for all 272 v0.0.22 operations."""
+        """Return the complete operation-ID interface for all 291 v0.0.25 operations."""
         return OpenAPIOperations(self)
 
     @cached_property
@@ -420,11 +421,15 @@ class Client:
         )
         request_headers = prepare_request_headers(request_options.headers, bearer_token)
         request_body = json_body(json)
+        is_form = request_headers.get("content-type", "").split(";", 1)[0] == (
+            "application/x-www-form-urlencoded"
+        )
         request = self._http.build_request(
             method.upper(),
             relative_path,
             params=request_options.params,
-            json=request_body,
+            json=None if is_form else request_body,
+            data=form_body(request_body) if is_form else None,
             headers=request_headers,
         )
         return request, request_body
@@ -508,6 +513,7 @@ class Client:
         *,
         json: BaseModel | Mapping[str, Any] | list[Any] | None = None,
         options: RequestOptions | None = None,
+        accepted_statuses: frozenset[int] = frozenset(),
     ) -> httpx.Response:
         if options is None or options.authenticated:
             self._ensure_session()
@@ -518,7 +524,8 @@ class Client:
             options=options,
         )
         response = self._send_request(request, request_body, stream=False)
-        raise_api_error(response)
+        if response.status_code not in accepted_statuses:
+            raise_api_error(response)
         return response
 
     def _request_stream_response(

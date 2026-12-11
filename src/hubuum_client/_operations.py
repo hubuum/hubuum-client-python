@@ -1,4 +1,4 @@
-"""Immutable Hubuum v0.0.22 OpenAPI operation manifest."""
+"""Immutable Hubuum v0.0.25 OpenAPI operation manifest."""
 
 from __future__ import annotations
 
@@ -1128,6 +1128,95 @@ _OPERATION_ROWS: tuple[tuple[str, str, str, str | None], ...] = (
         "/api/v1/iam/principals/{principal_id}/settings",
         "application/json",
     ),
+    (
+        "postApiV1AdminRuntimeSettingsSecurityCandidates",
+        "POST",
+        "/api/v1/admin/runtime-settings/security-candidates",
+        "application/json",
+    ),
+    (
+        "getApiV1AdminRuntimeSettingsSecurityCandidatesById",
+        "GET",
+        "/api/v1/admin/runtime-settings/security-candidates/{id}",
+        None,
+    ),
+    (
+        "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate",
+        "POST",
+        "/api/v1/admin/runtime-settings/security-candidates/{id}/activate",
+        "application/json",
+    ),
+    (
+        "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap",
+        "POST",
+        "/api/v1/admin/runtime-settings/security-candidates/{id}/verify-ldap",
+        "application/json",
+    ),
+    (
+        "deleteApiV1AdminRuntimeSettingsByGroup",
+        "DELETE",
+        "/api/v1/admin/runtime-settings/{group}",
+        None,
+    ),
+    ("getApiV1AuthCallbacksByProviderId", "GET", "/api/v1/auth/callbacks/{provider_id}", None),
+    ("postApiV1AuthInteractions", "POST", "/api/v1/auth/interactions", "application/json"),
+    ("getApiV1AuthInteractionsBrowser", "GET", "/api/v1/auth/interactions/browser", None),
+    (
+        "postApiV1AuthInteractionsBrowser",
+        "POST",
+        "/api/v1/auth/interactions/browser",
+        "application/x-www-form-urlencoded",
+    ),
+    ("getApiV1AuthInteractionsBrowserById", "GET", "/api/v1/auth/interactions/browser/{id}", None),
+    (
+        "postApiV1AuthInteractionsBrowserByIdCredentials",
+        "POST",
+        "/api/v1/auth/interactions/browser/{id}/credentials",
+        "application/x-www-form-urlencoded",
+    ),
+    (
+        "postApiV1AuthInteractionsBrowserByIdDecision",
+        "POST",
+        "/api/v1/auth/interactions/browser/{id}/decision",
+        "application/x-www-form-urlencoded",
+    ),
+    (
+        "postApiV1AuthInteractionsBrowserByIdProvider",
+        "POST",
+        "/api/v1/auth/interactions/browser/{id}/provider",
+        "application/x-www-form-urlencoded",
+    ),
+    (
+        "postApiV1AuthInteractionsByIdCancel",
+        "POST",
+        "/api/v1/auth/interactions/{id}/cancel",
+        "application/json",
+    ),
+    (
+        "postApiV1AuthInteractionsByIdComplete",
+        "POST",
+        "/api/v1/auth/interactions/{id}/complete",
+        "application/json",
+    ),
+    (
+        "postApiV1AuthInteractionsByIdCredentials",
+        "POST",
+        "/api/v1/auth/interactions/{id}/credentials",
+        "application/json",
+    ),
+    (
+        "postApiV1AuthInteractionsByIdIssuedSessionRevoke",
+        "POST",
+        "/api/v1/auth/interactions/{id}/issued-session/revoke",
+        "application/json",
+    ),
+    (
+        "postApiV1AuthInteractionsByIdStatus",
+        "POST",
+        "/api/v1/auth/interactions/{id}/status",
+        "application/json",
+    ),
+    ("getApiV1AuthMethods", "GET", "/api/v1/auth/methods", None),
 )
 
 OPERATIONS = {
@@ -1136,6 +1225,8 @@ OPERATIONS = {
 }
 _NO_SUCCESS_RESPONSE_MEDIA = frozenset(
     {
+        "deleteApiV1AdminRuntimeSettingsAuthentication",
+        "deleteApiV1AdminRuntimeSettingsAuthorization",
         "deleteApiV1ClassesByClassId",
         "deleteApiV1ClassesByClassIdByFromObjectIdRelationsByToClassIdByToObjectId",
         "deleteApiV1ClassesByClassIdByObjectId",
@@ -1162,6 +1253,13 @@ _NO_SUCCESS_RESPONSE_MEDIA = frozenset(
         "deleteApiV1SystemEventSubscriptionsBySubscriptionId",
         "getApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdByPermission",
         "postApiV1IamPrincipalsByPrincipalIdTokensByTokenIdRevoke",
+        "postApiV1AdminRuntimeSettingsAuthenticationPreflight",
+        "putApiV1AdminRuntimeSettingsAuthorization",
+        "getApiV1AuthCallbacksByProviderId",
+        "postApiV1AuthInteractionsBrowser",
+        "postApiV1AuthInteractionsBrowserByIdCredentials",
+        "postApiV1AuthInteractionsByIdCancel",
+        "postApiV1AuthInteractionsByIdIssuedSessionRevoke",
         "postApiV1IamUsersByUserIdAnonymize",
         "putApiV1EventSinksBySinkIdCollectionsByCollectionId",
     }
@@ -1179,6 +1277,10 @@ _REQUEST_MEDIA_TYPE_OVERRIDES = {
     ),
 }
 _SUCCESS_RESPONSE_MEDIA_OVERRIDES = {
+    "getApiV1AuthInteractionsBrowser": ("text/html",),
+    "getApiV1AuthInteractionsBrowserById": ("text/html",),
+    "postApiV1AuthInteractionsBrowserByIdDecision": ("text/html",),
+    "postApiV1AuthInteractionsBrowserByIdProvider": ("text/html",),
     "getApiV1ClassesByClassIdSchemaTasksByTaskIdReport": ("text/html",),
     "getApiV1ExportsByTaskIdOutput": ("application/json", "text/csv", "text/html", "text/plain"),
     "getApiV1SearchStream": ("text/event-stream",),
@@ -1189,12 +1291,39 @@ SUPPORTED_OPERATIONS = frozenset((item.method.lower(), item.path) for item in OP
 PUBLIC_OPERATION_IDS = frozenset(
     {
         "getApiV1AuthProviders",
+        "getApiV1AuthCallbacksByProviderId",
+        "getApiV1AuthInteractionsBrowser",
+        "getApiV1AuthInteractionsBrowserById",
+        "getApiV1AuthMethods",
         "getApiV1Config",
         "getHealthz",
         "getReadyz",
         "postApiV1AuthLogin",
         "postApiV1AuthRefresh",
+        "postApiV1AuthInteractions",
+        "postApiV1AuthInteractionsBrowser",
+        "postApiV1AuthInteractionsBrowserByIdCredentials",
+        "postApiV1AuthInteractionsBrowserByIdDecision",
+        "postApiV1AuthInteractionsBrowserByIdProvider",
     }
 )
-CAPABILITY_OPERATION_IDS = frozenset({"getApiV1RestoresByRestoreIdStatus"})
+CAPABILITY_OPERATION_IDS = frozenset(
+    {
+        "getApiV1RestoresByRestoreIdStatus",
+        "postApiV1AuthInteractionsByIdCancel",
+        "postApiV1AuthInteractionsByIdComplete",
+        "postApiV1AuthInteractionsByIdCredentials",
+        "postApiV1AuthInteractionsByIdIssuedSessionRevoke",
+        "postApiV1AuthInteractionsByIdStatus",
+    }
+)
+OPTIONAL_BEARER_OPERATION_IDS = frozenset({"postApiV1AuthInteractions"})
+REDIRECT_OPERATION_IDS = frozenset(
+    {
+        "getApiV1AuthCallbacksByProviderId",
+        "postApiV1AuthInteractionsBrowser",
+        "postApiV1AuthInteractionsBrowserByIdCredentials",
+        "postApiV1AuthInteractionsBrowserByIdDecision",
+    }
+)
 STREAMING_OPERATION_IDS = frozenset({"getApiV1SearchStream", "postApiV1SearchStream"})
