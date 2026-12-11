@@ -1,6 +1,6 @@
 {
   "project_only": true,
-  "declared_release_target_unchanged": "0.0.22",
+  "candidate_release_target_at_qualification": "0.0.22",
   "accepted_server_source": "ad0c2c40bed5b0328f56f1327e10ffe7f9aac09a",
   "source_openapi_url": "https://raw.githubusercontent.com/hubuum/hubuum/ad0c2c40bed5b0328f56f1327e10ffe7f9aac09a/docs/openapi.json",
   "source_openapi_sha256": "11f894bd8a45abc2f85e80a8ccc9c88062a62b2e1c4f6871d1658fada200b720",
