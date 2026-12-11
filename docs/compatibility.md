@@ -4,6 +4,7 @@
 
 | Python client | Hubuum server contract | Status | End-to-end evidence |
 | --- | --- | --- | --- |
+| 0.0.16 | [`v0.0.25`](https://github.com/hubuum/hubuum/tree/v0.0.25) | Verified | [60 core, 4 recovery and 70 external authentication checks](compatibility-evidence.md#v0025-target) |
 | 0.0.15 | [`v0.0.22`](https://github.com/hubuum/hubuum/tree/v0.0.22) | Verified | [60 core and 4 recovery tests, including eight full restore cycles](compatibility-evidence.md#v0022-target) |
 | 0.0.14 | [`v0.0.21`](https://github.com/hubuum/hubuum/tree/v0.0.21) | Verified | [46 core and 4 recovery tests, including eight full restore cycles](compatibility-evidence.md#v0021-target) |
 | 0.0.13 | [`v0.0.20`](https://github.com/hubuum/hubuum/tree/v0.0.20) | Verified | [40 core and 4 recovery tests, including typed API workflows, service accounts, and eight complete restore cycles](compatibility-evidence.md#v0020-target) |
@@ -32,7 +33,7 @@ The tag identifies the supported server release; the digest prevents that tag
 from resolving to different content later. The same reference is stored in
 `src/hubuum_client/_constants.py`, the e2e wrapper, and CI.
 
-## Authentication project candidate
+## Earlier authentication project qualification
 
 The `project/auth-support` branch has an additional project-only contract pinned
 in [authentication-project-source.json](authentication-project-source.json).
@@ -40,7 +41,7 @@ It records accepted server source, tested merge, CI artifact archive checksum,
 production manifests/configs, live fixture hashes, canonical OpenAPI checksum and
 the separate 32-operation snapshot. All 48 shared wire cases are consumed by the
 unit suite. This snapshot records the earlier project candidate separately from
-the unreleased v0.0.25 contract; published 0.0.15 compatibility is unchanged.
+the released v0.0.25 contract documented above.
 
 See [external authentication](authentication.md) for supported client flows and
 reproduction. Native Keycloak ID-token/UserInfo and synthetic OAuth qualification
@@ -71,25 +72,24 @@ Existing convenience services retain their established return types.
 
 ## Before upgrading
 
-Client 0.0.15 targets server v0.0.22 with matching sync and async behavior.
+Client 0.0.16 targets server v0.0.25 with matching sync and async behavior.
 Use [credential approvals](credentials.md) before protected mutations and
 [schema evolution](schema.md) when changing validation policy on populated
-classes. The registered OpenAPI surface covers all 272 operations; dedicated
+classes. The registered OpenAPI surface covers all 291 operations; dedicated
 typed services and generic operation calls are distinguished in the API guides.
 
-The unreleased development version targets v0.0.25; qualification is pending.
 On v0.0.25, direct authentication preflight/reset and authorization
 replacement/reset return conflicts. Migrate those operations to verified
 security candidates and use `release_ownership` for deployment resets.
 
-Stop old API and worker processes, apply the server v0.0.22 migrations and role
+Stop old API and worker processes, apply the server v0.0.25 migrations and role
 grants during a quiet period, then
 start matching API, worker, template-worker, and restore-executor binaries.
 Provide writable temporary disk for backup and restore spooling and keep a
 pre-upgrade backup for rollback. Backup output remains format 10; restore input
 supports formats 6–10. Follow the
-[server deployment guide](https://hubuum.github.io/hubuum/v0.0.22/deployment/)
-and [backup compatibility](https://hubuum.github.io/hubuum/v0.0.22/backup-restore/).
+[server deployment guide](https://hubuum.github.io/hubuum/v0.0.25/deployment/)
+and [backup compatibility](https://hubuum.github.io/hubuum/v0.0.25/backup-restore/).
 
 **Breaking client migration:** replace generated `get_query_observations` and
 `put_query_observations` calls with the runtime-settings helpers below. Read

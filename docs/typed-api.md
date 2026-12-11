@@ -1,6 +1,6 @@
 # Complete typed API
 
-The unreleased development version provides `client.api` and `async_client.api`
+Version 0.0.16 provides `client.api` and `async_client.api`
 for all **291 operations** in the pinned Hubuum v0.0.25 contract. Every operation
 has an explicit Python signature, request type, and response type. All **485 named schemas** are
 available in `hubuum_client.api.models`, including discriminated variants, enums,

@@ -1,13 +1,13 @@
 # Hubuum client for Python
 
 `hubuum-client` is a small, modern interface to the Hubuum REST API. Version
-0.0.15 targets Hubuum server v0.0.22 and gives synchronous and
+0.0.16 targets Hubuum server v0.0.25 and gives synchronous and
 asynchronous applications the same typed resource model.
 
 ## Installation
 
 ```bash
-python -m pip install "hubuum-client==0.0.15"
+python -m pip install "hubuum-client==0.0.16"
 ```
 
 Python 3.11 and later are supported.
@@ -62,7 +62,7 @@ CI checks both interfaces against the authoritative server contract.
 Continue with [client setup](client.md), then see
 [queries and pagination](querying.md).
 
-Use [credential approvals](credentials.md) for the v0.0.22 protected mutations,
+Use [credential approvals](credentials.md) for the v0.0.25 protected mutations,
 and [task discovery](querying.md#task-discovery) for lifecycle and resource filters.
 
 ## Explore a shared example

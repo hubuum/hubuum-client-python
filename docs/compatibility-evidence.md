@@ -4,6 +4,7 @@
 
 | Python client | Hubuum server contract | Status | End-to-end evidence |
 | --- | --- | --- | --- |
+| 0.0.16 | [`v0.0.25`](https://github.com/hubuum/hubuum/tree/v0.0.25) | Verified | [60 core, 4 recovery and 70 external authentication checks](#v0025-target) |
 | 0.0.15 | [`v0.0.22`](https://github.com/hubuum/hubuum/tree/v0.0.22) | Verified | [60 core and 4 recovery tests against the published immutable image](#v0022-target) |
 | 0.0.14 | [`v0.0.21`](https://github.com/hubuum/hubuum/tree/v0.0.21) | Verified | [46 core and 4 recovery tests against the published immutable image](#v0021-target) |
 | 0.0.13 | [`v0.0.20`](https://github.com/hubuum/hubuum/tree/v0.0.20) | Verified | 40 core and 4 recovery tests passed on 2026-10-24 using the installed 0.0.13 wheel (Python 3.13.3, Podman, released Linux AMD64 image), including typed API workflows, relation pagination, IAM/integration imports, service-account lifecycle/token invalidation, and eight complete restore cycles |
@@ -31,6 +32,17 @@ ghcr.io/hubuum/hubuum-server:v0.0.20@sha256:eaf59f8a4b4793030a78bc1637a8e2b9fad2
 The tag identifies the supported server release; the digest prevents that tag
 from resolving to different content later. The corresponding release tags retain that reference in
 `src/hubuum_client/_constants.py`, the e2e wrapper, and CI.
+
+## v0.0.25 target
+
+The tagged server contract covers 291 operations and 485 named schemas. Its SHA-256 is
+`4098983c0e86375a41d8c5e0f922c90e569bb7590a8ff2b5ac52a5acb93ea6f9`
+at server commit `ccf4f8456f24f6136286e82cda30fddfa3981a5a`. The immutable
+server image is `ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
+
+The pinned suite passed 60 core and four recovery tests. Synchronous and
+asynchronous installed-wheel consumers passed 70 checks across Keycloak
+ID-token, UserInfo and synthetic OAuth configurations. See the [reviewed qualification](https://github.com/hubuum/hubuum-client-python/pull/100).
 
 ## v0.0.22 target
 

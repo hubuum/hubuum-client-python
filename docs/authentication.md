@@ -1,13 +1,14 @@
-# External authentication (project candidate)
+# External authentication
 
 For low-level hosted browser operations, point a client at the public browser
 URL. Form submissions default to that URL's origin. Forward each entry of
 `response.set_cookies` as its own `Set-Cookie` header. A web application
 submitting on a browser's behalf must validate its incoming origin and CSRF token.
 
-These additions belong to `project/auth-support` and were qualified against the
-accepted auth project candidate. The unreleased contract now targets v0.0.25;
-final release qualification remains pending. The server performs OIDC/OAuth exchange and maps upstream identity; the
+Python client 0.0.16 supports these flows on Hubuum v0.0.25. See
+[release verification](compatibility-evidence.md#v0025-target).
+
+The server performs OIDC/OAuth exchange and maps upstream identity; the
 Python client never accepts upstream tokens or identity claims as login input.
 
 ## Discover and continue explicitly
