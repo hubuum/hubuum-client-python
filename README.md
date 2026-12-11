@@ -14,24 +14,27 @@ resource IDs, immutable queries, cursor pagination, structured errors, and a
 contract-checked interface for all 291 operations in the server's OpenAPI
 surface.
 
-Version **0.0.15** (November 9, 2026) targets Hubuum server **v0.0.22**. Compatibility is tested
-against the tag-and-digest server image recorded in the
+Version **0.0.16** (December 11, 2026) targets Hubuum server **v0.0.25**. Compatibility is tested
+against `ghcr.io/hubuum/hubuum-server@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`. See the
 [compatibility matrix](docs/compatibility.md), including repeated full restores
 and JSON-null recovery in both runtimes.
 
-The `project/auth-support` integration branch additionally provides generic
-Hubuum-owned external authentication and runtime provider administration. See
-[external authentication](docs/authentication.md) for its separately pinned
-project contract and qualification limits. The unreleased development contract
-tracks server v0.0.25; final release qualification is pending.
+Project #6 delivered Hubuum-owned external authentication and runtime provider administration on `project/auth-support`. See
+[external authentication](docs/authentication.md) for supported flows.
 
 Runtime configuration uses server-discovered groups, field types, labels, help,
 limits, and enum explanations. Matching sync/async helpers read current values,
 apply revision-checked partial edits, and reset groups to deployment ownership.
 New setting names remain usable without regenerating the convenience API. See
 [runtime settings](docs/compatibility.md#runtime-settings-discovery),
-[release notes](https://github.com/hubuum/hubuum-client-python/releases/tag/v0.0.15),
+[release notes](https://github.com/hubuum/hubuum-client-python/releases/tag/v0.0.16),
 and [upgrade notes](docs/compatibility.md#before-upgrading).
+
+**Upgrading from 0.0.15:** upgrade the server to v0.0.25 and Pydantic to 2.12 or
+later. Use verified security candidates for authentication and authorization
+configuration. Pass UUID objects to typed path methods, omit unset non-nullable
+properties and use `wire_payload()` to transmit secret fields. Provider issuers
+preserve the configured identifier as text.
 
 **Upgrading from 0.0.14:** upgrade the server to v0.0.22 first. Replace generated
 `get_query_observations` and `put_query_observations` calls with
@@ -264,7 +267,7 @@ and separately scheduled checks retain their existing coverage.
 
 ## Rotating human sessions
 
-For the supported Hubuum Server v0.0.22,
+For the supported Hubuum Server v0.0.25,
 use `client.login_session(Credentials("alice", "secret"))`, or
 `await client.login_session(...)`. This opts into `/api/v1/auth/login` and
 serialized automatic refresh before requests and streams. `login()` remains the
@@ -278,4 +281,4 @@ clear local credentials; authenticate again instead of retrying an uncertain
 rotation. Resource `401`/`403` responses are not automatically retried. `logout()`
 revokes the current session family. PAT/service tokens still use `Client(token=...)`.
 
-Session rotation is part of the pinned v0.0.22 compatibility contract. See [session details](docs/client.md#rotating-human-sessions).
+Session rotation is part of the pinned v0.0.25 compatibility contract. See [session details](docs/client.md#rotating-human-sessions).

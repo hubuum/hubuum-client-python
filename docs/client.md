@@ -180,7 +180,7 @@ maximum_page_size = config.pagination.max_page_limit
 
 ## Rotating human sessions
 
-On the supported Server v0.0.22, use the versioned session API:
+On the supported Server v0.0.25, use the versioned session API:
 
 ```python
 from hubuum_client import Client, Credentials
