@@ -19,6 +19,79 @@ from hubuum_client import (
     SecurityCandidateReport,
     SecurityCandidateRequest,
 )
+from hubuum_client.api.models import OidcProviderDefinition, SecurityCandidateRequestAuthentication
+
+
+@pytest.mark.parametrize(
+    "model", [SecurityCandidateRequest, SecurityCandidateRequestAuthentication]
+)
+def test_candidate_admin_password_is_write_only(
+    model: type[SecurityCandidateRequest] | type[SecurityCandidateRequestAuthentication],
+) -> None:
+    values = {"group": "authentication", "expected_revision": 1, "providers": []}
+    assert "admin_password" not in model.model_validate(values).wire_payload()
+    password = "local-admin-fixture"
+    candidate = model.model_validate(dict(values, admin_password=password))
+    assert password not in repr(candidate)
+    assert password not in candidate.model_dump_json()
+    assert candidate.wire_payload()["admin_password"] == password
+
+
+def oidc_definition(issuer: str) -> OidcProviderDefinition:
+    return OidcProviderDefinition.model_validate(
+        {
+            "issuer": issuer,
+            "client_id": "sdk",
+            "client_authentication": "client_secret_basic",
+            "scopes": ["openid"],
+            "signing_algorithms": ["RS256"],
+            "admission": {"mode": "existing_only"},
+            "membership": {
+                "mode": "local_only",
+                "refresh_interval_seconds": 300,
+                "max_stale_seconds": 900,
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "issuer", ["https://issuer.example", "https://issuer.example/", "https://ID.example:443/Realm"]
+)
+def test_typed_oidc_provider_preserves_exact_issuer(issuer: str) -> None:
+    assert oidc_definition(issuer).wire_payload()["issuer"] == issuer
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "http://issuer.example",
+        "https://issuer.example?query",
+        "https://issuer.example/#fragment",
+        "https://issuer.example:bad",
+        "https://user@issuer.example",
+    ],
+)
+def test_typed_oidc_provider_rejects_invalid_issuer(issuer: str) -> None:
+    with pytest.raises(ValidationError) as failed:
+        oidc_definition(issuer)
+    assert issuer not in str(failed.value.errors())
+
+
+def test_deployment_ldap_omits_runtime_adoption_field() -> None:
+    provider = AuthenticationProviderInput(name="directory", source="deployment", kind="ldap")
+    assert "adopt_deployment" not in provider.wire_payload()
+
+
+def test_runtime_policy_accepts_deployment_only_and_server_timeout_ceiling() -> None:
+    connection = RuntimeAuthorizationConnection(
+        url="https://policy.example",
+        trust_profile_id="deployment_only",
+        connect_timeout_ms=30_001,
+        request_timeout_ms=60_000,
+    )
+    assert connection.wire_payload()["request_timeout_ms"] == 60_000
+    assert connection.wire_payload()["trust_profile_id"] == "deployment_only"
 
 
 @pytest.mark.parametrize(
@@ -45,6 +118,7 @@ def test_explicit_credential_actions(action: str, values: dict[str, Any]) -> Non
         {"action": "replace", "value": ""},
         {"action": "reference"},
         {"action": "reference", "alias": "bad private-ref"},
+        {"action": "reference", "alias": "invalid.alias"},
         {"action": "clear", "alias": "private-ref"},
         {"action": "reference", "alias": "private-ref", "value": "private-value"},
         {"action": "unknown-private-action"},
@@ -172,6 +246,13 @@ def test_provider_definition_boundaries_are_secret_safe(changes: dict[str, Any])
     "values",
     [
         {"group": "authentication", "expected_revision": 0, "providers": []},
+        {
+            "group": "authorization",
+            "backend": "local",
+            "source": "runtime",
+            "expected_revision": 1,
+            "admin_password": "example",
+        },
         {"group": "authentication", "expected_revision": 1},
         {"group": "authentication", "expected_revision": 1, "providers": [], "backend": "local"},
         {
@@ -202,7 +283,7 @@ def test_candidate_groups_do_not_accept_incomplete_or_mixed_state(values: dict[s
         ("https://policy.example?private-password", 1000, 1000),
         ("https://policy.example", 0, 1000),
         ("https://policy.example", 2000, 1000),
-        ("https://policy.example", 1000, 30_001),
+        ("https://policy.example", 1000, 60_001),
     ],
 )
 def test_remote_authorization_requires_tls_and_bounded_timeouts(

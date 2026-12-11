@@ -176,15 +176,13 @@ def origin(value: str) -> tuple[str, str | None, int | None]:
     if (
         parsed.username is not None
         or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-        or any(not char.isprintable() for char in value)
+        or any(char in "?#\\" or char.isspace() or not char.isprintable() for char in value)
     ):
         raise AuthenticationInteractionError("Invalid verification origin")
     return (
         parsed.scheme,
         parsed.hostname,
-        parsed.port or {"http": 80, "https": 443}.get(parsed.scheme),
+        parsed.port if parsed.port is not None else {"http": 80, "https": 443}.get(parsed.scheme),
     )
 
 
@@ -202,7 +200,7 @@ class InteractionBinding:
         cls,
         begun: AuthenticationInteractionBegun,
         request: AuthenticationInteractionRequest,
-        base: str,
+        browser_origin: str,
     ) -> InteractionBinding:
         remaining = min(
             (begun.expires_at - datetime.now(UTC)).total_seconds(), MAX_INTERACTION_SECONDS
@@ -211,7 +209,7 @@ class InteractionBinding:
             raise AuthenticationInteractionError("Interaction has expired or is invalid")
         if isinstance(begun.next, AuthenticationBrowserNext):
             try:
-                valid = origin(begun.next.verification_uri) == origin(base)
+                valid = origin(begun.next.verification_uri) == origin(browser_origin)
             except ValueError:
                 valid = False
             if not valid or any(not char.isprintable() for char in begun.next.user_code):

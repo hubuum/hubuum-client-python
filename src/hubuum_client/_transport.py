@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from ipaddress import ip_address
 from types import MappingProxyType
 from typing import Any, Generic, TypeVar, cast
 from urllib.parse import quote_plus, unquote, urlsplit
@@ -154,6 +155,28 @@ def normalize_base_url(value: str) -> str:
         raise ConfigurationError("base_url must not contain a query string or fragment")
     _validate_url_path(parsed.path, label="base_url path")
     return value.rstrip("/") + "/"
+
+
+def authentication_browser_origin(value: str | None, base_url: str) -> str:
+    if value is None:
+        return base_url
+    normalized = normalize_base_url(value)
+    parsed = urlsplit(value)
+    if (
+        parsed.path not in {"", "/"}
+        or "?" in value
+        or "#" in value
+        or any(c.isspace() for c in value)
+    ):
+        raise ConfigurationError("Expected a browser origin without a path, query or fragment")
+    if parsed.scheme == "http" and parsed.hostname != "localhost":
+        try:
+            loopback = ip_address(parsed.hostname or "").is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ConfigurationError("HTTP browser origins require a loopback address")
+    return normalized
 
 
 def validate_relative_path(path: str) -> str:

@@ -74,6 +74,7 @@ def prepare_schema(document: dict[str, Any]) -> dict[str, Any]:
                 in {
                     "password",
                     "password_hash",
+                    "admin_password",
                     "token",
                     "access_token",
                     "refresh_token",
@@ -154,6 +155,18 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
     endpoint_limit = document["components"]["schemas"]["AuthenticationEndpoint"]["maxLength"]
 
     class ConstrainAuthenticationEndpoint(ast.NodeTransformer):
+        def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
+            if node.name == "OidcProviderDefinition":
+                issuer = next(
+                    field
+                    for field in node.body
+                    if isinstance(field, ast.AnnAssign)
+                    and isinstance(field.target, ast.Name)
+                    and field.target.id == "issuer"
+                )
+                issuer.annotation = ast.Name(id="OidcIssuer", ctx=ast.Load())
+            return self.generic_visit(node)
+
         def visit_Name(self, node: ast.Name) -> ast.expr:
             if node.id == "AnyUrl":
                 return ast.copy_location(
@@ -197,6 +210,10 @@ def generate_models(document: dict[str, Any], temporary: Path) -> str:
         if not (isinstance(annotation, ast.Name) and annotation.id == name)
     ]
     text = "\n\n".join(kept)
+    text = text.replace(
+        "from hubuum_client.models import APIModel",
+        "from hubuum_client.models import APIModel, OidcIssuer",
+    )
     text = re.sub(r"\bAny\b", "JsonValue", text)
     text = re.sub(
         r"from typing import ([^\n]+)",

@@ -2411,7 +2411,9 @@ class AuthService:
             response_model=AuthenticationInteractionBegun,
             headers={"Authorization": bearer} if bearer is not None else None,
         )
-        return interaction.InteractionBinding.receive(response, request, self._client.base_url)
+        return interaction.InteractionBinding.receive(
+            response, request, self._client._authentication_browser_origin
+        )
 
     def begin_login(self, request: AuthenticationInteractionRequest) -> LoginInteraction:
         return LoginInteraction(self._client, self._begin(request, {"purpose": "login"}))

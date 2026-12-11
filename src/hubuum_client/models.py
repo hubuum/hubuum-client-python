@@ -17,12 +17,14 @@ from pydantic import (
     AnyUrl,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
     ModelWrapValidatorHandler,
     RootModel,
     SecretStr,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -126,6 +128,49 @@ def _api_payload(model: BaseModel) -> JsonValue:
             )
         ),
     )
+
+
+def _valid_authentication_endpoint(value: JsonValue, schemes: set[str]) -> bool:
+    if not isinstance(value, str) or any(not char.isprintable() for char in value):
+        return False
+    try:
+        endpoint = urlsplit(value)
+        return (
+            endpoint.scheme in schemes
+            and bool(endpoint.hostname)
+            and endpoint.username is None
+            and endpoint.password is None
+            and not endpoint.query
+            and not endpoint.fragment
+        )
+    except ValueError:
+        return False
+
+
+_MAX_OIDC_ISSUER_BYTES = 2048
+_OIDC_URL = TypeAdapter(AnyUrl)
+
+
+def _exact_oidc_issuer(value: object) -> str:
+    # URL parsers normalize scheme, host, port and path. OIDC discovery
+    # compares issuer identifiers byte for byte, including a trailing slash.
+    if isinstance(value, AnyUrl):
+        value = str(value)
+    if not isinstance(value, str) or not _valid_authentication_endpoint(value, {"https"}):
+        raise ValueError("Expected an absolute HTTPS issuer")
+    _OIDC_URL.validate_python(value)
+    if len(value.encode()) > _MAX_OIDC_ISSUER_BYTES or any(
+        char.isspace() or char in "?#\\" for char in value
+    ):
+        raise ValueError("Invalid OIDC issuer")
+    return value
+
+
+OidcIssuer: TypeAlias = Annotated[
+    str,
+    Field(max_length=_MAX_OIDC_ISSUER_BYTES, json_schema_extra={"format": "uri"}),
+    BeforeValidator(_exact_oidc_issuer),
+]
 
 
 class APIModel(BaseModel):
@@ -2659,23 +2704,6 @@ def _valid_authentication_proof(value: SecretStr, prefix: str) -> SecretStr:
     return value
 
 
-def _valid_authentication_endpoint(value: JsonValue, schemes: set[str]) -> bool:
-    if not isinstance(value, str) or any(not char.isprintable() for char in value):
-        return False
-    try:
-        endpoint = urlsplit(value)
-        return (
-            endpoint.scheme in schemes
-            and bool(endpoint.hostname)
-            and endpoint.username is None
-            and endpoint.password is None
-            and not endpoint.query
-            and not endpoint.fragment
-        )
-    except ValueError:
-        return False
-
-
 class AuthenticationMethod(APIModel):
     """Public capabilities; names are display metadata, IDs select providers."""
 
@@ -2784,7 +2812,7 @@ class ProviderCredentialInput(APIModel):
 
     model_config = ConfigDict(extra="forbid")
     action: Literal["keep", "clear", "reference", "replace"]
-    alias: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    alias: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
     value: SecretStr | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
@@ -2900,8 +2928,9 @@ class AuthenticationProviderInput(APIModel):
             "kind": self.kind,
             "source": self.source,
             "enabled": self.enabled,
-            "adopt_deployment": self.adopt_deployment,
         }
+        if self.adopt_deployment:
+            result["adopt_deployment"] = True
         if self.provider_id is not None:
             result["provider_id"] = str(self.provider_id)
         if self.configuration is not None:
@@ -2921,9 +2950,9 @@ class AuthenticationProviderInput(APIModel):
 class RuntimeAuthorizationConnection(APIModel):
     model_config = ConfigDict(extra="forbid")
     url: str
-    connect_timeout_ms: int = Field(default=1000, ge=1, le=30_000)
-    request_timeout_ms: int = Field(default=1000, ge=1, le=30_000)
-    trust_profile_id: Literal["system", "deployment"]
+    connect_timeout_ms: int = Field(default=1000, ge=1, le=60_000)
+    request_timeout_ms: int = Field(default=1000, ge=1, le=60_000)
+    trust_profile_id: Literal["system", "deployment", "deployment_only"]
 
     @model_validator(mode="after")
     def validate_timeouts(self) -> Self:
@@ -2939,6 +2968,7 @@ class SecurityCandidateRequest(APIModel):
     group: SecuritySettingsGroup
     expected_revision: ResourceRevision
     providers: list[AuthenticationProviderInput] | None = None
+    admin_password: SecretStr | None = Field(default=None, min_length=1, repr=False)
     backend: Literal["local", "treetop"] | None = None
     source: Literal["runtime", "deployment"] | None = None
     connection: RuntimeAuthorizationConnection | None = None
@@ -2953,6 +2983,7 @@ class SecurityCandidateRequest(APIModel):
                 raise _api_validation_error(type(self))
         elif (
             self.providers is not None
+            or self.admin_password is not None
             or self.backend is None
             or self.source is None
             or (

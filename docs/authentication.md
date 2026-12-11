@@ -62,6 +62,31 @@ cancel-first exact-family cleanup. Applications may retain
 never retried. Reusing a completed handle fails locally without revoking the
 accepted session. Clients do not persist passwords or upstream credentials.
 
+### Separate browser and API origins
+
+When an application calls an internal API address, set the public origin that
+Hubuum advertises in browser verification links. The default is the API origin.
+
+```python
+from hubuum_client import Client, ClientOptions
+
+options = ClientOptions(authentication_browser_origin="https://login.example.org")
+with Client("https://hubuum.internal", options=options) as client:
+    methods = client.auth.methods()
+```
+
+Both client modes check browser links against that origin. Polling, completion
+and other requests carrying credentials go to the configured API address.
+
+### Delegated catalog access
+
+For an OIDC provider with delegated bearer access enabled, construct
+`Client(api_url, token=access_token)` or its async equivalent with the
+registered application's access token. Catalog methods such as
+`client.collections.list()` accept that credential. The application renews it
+with its identity provider. IAM and Hubuum session renewal require a Hubuum
+credential.
+
 ## Fresh approval
 
 ```python
@@ -112,6 +137,14 @@ an existing deployment reference. Credentials are write-only; effective state
 never returns their values. Explicit wire serialization is the only method that
 reveals secret inputs for transmission. Invalid secret-bearing model inputs
 produce redacted validation details, including `errors()`.
+
+When assigning an LDAP bind password reference or an OIDC/OAuth client secret
+reference, pass `admin_password=SecretStr(password)` on the authentication
+candidate. Supply the acting local administrator's current password. The typed
+OIDC provider model preserves the issuer string exactly, including a trailing
+slash or explicit port. Runtime Treetop connections accept `deployment_only`
+trust when the deployment provides the trust material. Connect and request
+timeouts can reach 60,000 ms within deployment limits.
 
 Local accounts remain available through IAM and cannot be disabled by a provider
 candidate. The server still owns encryption root keys, verified TLS, private-target

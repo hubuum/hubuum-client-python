@@ -30,6 +30,7 @@ from hubuum_client import (
     AuthenticationProviderInput,
     Client,
     ClientOptions,
+    ConfigurationError,
     CreateTokenOperation,
     Credentials,
     DecodeError,
@@ -227,6 +228,44 @@ async def client_server(
         yield instance, server
     finally:
         await resolve(instance.close())
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://identity.example",
+        "https://identity.example/verify",
+        "https://identity.example?state=x",
+        "https://user@identity.example",
+    ],
+)
+def test_client_rejects_invalid_browser_origin(origin: str) -> None:
+    with pytest.raises(ConfigurationError):
+        Client("https://api.internal", options=ClientOptions(authentication_browser_origin=origin))
+
+
+@pytest.mark.parametrize("cls", [Client, AsyncClient])
+@pytest.mark.parametrize("host", ["public.example", "api.internal", "unknown.example"])
+async def test_pinned_browser_origin(cls: type[Client] | type[AsyncClient], host: str) -> None:
+    server = Server()
+    options = ClientOptions(authentication_browser_origin="https://public.example")
+    client = cls("https://api.internal", options=options, transport=httpx.MockTransport(server))
+    try:
+        server.begin(browser=f"https://{host}/verify")
+        if host == "public.example":
+            flow = await begin(client)
+            server.push(204)
+            await resolve(flow.cancel())
+            assert (
+                server.requests[-1].headers["Authorization"]
+                == "Hubuum-Interaction " + server.secret
+            )
+        else:
+            with pytest.raises(AuthenticationInteractionError):
+                await begin(client)
+        assert all(request.url.host == "api.internal" for request in server.requests)
+    finally:
+        await resolve(client.close())
 
 
 @pytest.mark.parametrize("case", ["session", "browser_password", "password_lost"])

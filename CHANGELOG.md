@@ -31,6 +31,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Authentication candidates accept a write-only administrator password for secret
+  references and serialize deployment-owned LDAP selections correctly. Browser
+  verification supports a public origin separate from the API address.
+- Runtime Treetop candidates accept deployment-only trust and timeouts up to
+  the server's 60,000 ms ceiling.
+- **Breaking change for typed model consumers.** The OIDC provider's issuer is
+  now an exact string. Pass the original issuer text and parse it explicitly
+  when URL properties are needed. The generated authentication candidate's
+  administrator password now uses Pydantic's secret string. Use
+  `wire_payload()` for explicit transmission.
 - Synchronous and asynchronous authentication requests now accept compressed
   responses, including gzip-encoded provider discovery results.
 

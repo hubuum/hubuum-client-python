@@ -6,17 +6,66 @@ Only sanitized results are retained. Disposable secrets remain under fixture.roo
 """
 
 import argparse
+import base64
 import hashlib
 import importlib
 import json
+import secrets
 import selectors
 import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = json.loads((REPO / "docs/authentication-project-source.json").read_text())
+
+
+def delegated_token(fixture, browser):
+    """Obtain the registered webapp's short-lived access token using its browser session."""
+    verifier = secrets.token_urlsafe(48)
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    )
+    state = secrets.token_urlsafe(24)
+    callback = fixture.origin + "/fixture-webapp"
+    query = urlencode(
+        {
+            "client_id": "catalog-webapp",
+            "response_type": "code",
+            "redirect_uri": callback,
+            "scope": "openid",
+            "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "prompt": "none",
+        }
+    )
+    redirect, _, _ = browser.follow(
+        fixture.issuer + "/protocol/openid-connect/auth?" + query, stop_origin=fixture.origin
+    )
+    fields = parse_qs(urlsplit(redirect).query)
+    if (
+        redirect.partition("?")[0] != callback
+        or fields.get("state") != [state]
+        or len(fields.get("code", [])) != 1
+    ):
+        raise RuntimeError("Delegated fixture callback failed")
+    status, _, body = browser.request(
+        fixture.issuer + "/protocol/openid-connect/token",
+        {
+            "grant_type": "authorization_code",
+            "client_id": "catalog-webapp",
+            "redirect_uri": callback,
+            "code_verifier": verifier,
+            "code": fields["code"][0],
+        },
+        form=True,
+    )
+    if status != 200:
+        raise RuntimeError("Delegated fixture token exchange failed")
+    return json.loads(body)["access_token"]
 
 
 def definition(fixture, profile):
@@ -88,7 +137,9 @@ def handle_event(fixture, event, profile, results, state):
             fixture.provider_api("/clients/" + client["id"], client, method="PUT")
         state["preview"] = counts(fixture)
     elif kind == "browser":
-        fixture.authorize(event)
+        authorized = fixture.authorize(event)
+        if profile != "oauth":
+            state["browser"] = authorized[0]
     elif kind == "preview_completed":
         if state["preview"] is None or state["preview"] != counts(fixture):
             raise RuntimeError("Native SDK preview changed identity/session counts")
@@ -123,17 +174,27 @@ def handle_event(fixture, event, profile, results, state):
     return "acknowledge"
 
 
-def consumer(fixture, binary, mode, profile, results):
+def consumer(fixture, args, mode, results):
+    binary = args.consumer.resolve()
+    profile = args.profile
+    provider = definition(fixture, profile)
+    if args.released_server and profile != "oauth":
+        provider["delegated_bearer"] = {
+            "audience": "catalog-api",
+            "allowed_client_ids": ["catalog-webapp"],
+        }
     config = fixture.root / "sdk-input.json"
     config.write_text(
         json.dumps(
             {
-                "origin": fixture.origin,
+                "origin": fixture.origin.replace("://localhost:", "://127.0.0.1:"),
+                "browser_origin": fixture.origin,
+                "use_reference": args.released_server and mode == "async",
                 "ca_file": str(fixture.root / "mount/ca.pem"),
                 "local_password": fixture.local_password,
                 "client_secret": fixture.client_secret,
                 "kind": "oauth" if profile == "oauth" else "oidc",
-                "definition": definition(fixture, profile),
+                "definition": provider,
             }
         )
     )
@@ -159,6 +220,11 @@ def consumer(fixture, binary, mode, profile, results):
                 if not line:
                     break
                 event = json.loads(line)
+                if event["event"] == "delegated_token":
+                    token = delegated_token(fixture, state["browser"])
+                    process.stdin.write((token + "\n").encode())
+                    process.stdin.flush()
+                    continue
                 action = handle_event(fixture, event, profile, results, state)
                 if action == "complete":
                     complete = True
@@ -237,6 +303,8 @@ def main():
         def env(self, name, values):
             if name == "server":
                 values["HUBUUM_SESSION_ACCESS_SECONDS"] = "30"
+                values["HUBUUM_OIDC_SECRET_SDK_CLIENT"] = self.client_secret
+                values["HUBUUM_OAUTH_SECRET_SDK_CLIENT"] = self.client_secret
             return super().env(name, values)
 
     if args.profile == "oauth":
@@ -269,7 +337,7 @@ def main():
         identity_path.write_text(json.dumps(identity, indent=2) + "\n")
         for mode in ("sync", "async"):
             report["modes"][mode] = []
-            consumer(fixture, args.consumer.resolve(), mode, args.profile, report["modes"][mode])
+            consumer(fixture, args, mode, report["modes"][mode])
         report["passed"] = True
     finally:
         fixture.cleanup()

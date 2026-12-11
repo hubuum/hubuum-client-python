@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import AnyUrl, ConfigDict, Field, JsonValue, SecretStr, UrlConstraints
 from typing_extensions import TypeAliasType
 
-from hubuum_client.models import APIModel
+from hubuum_client.models import APIModel, OidcIssuer
 
 
 class AddOperation(APIModel):
@@ -2531,7 +2531,7 @@ class OidcProviderDefinition(APIModel):
     client_authentication: Literal["client_secret_basic", "client_secret_post"]
     client_id: str
     delegated_bearer: DelegatedBearerPolicy | None = None
-    issuer: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    issuer: OidcIssuer
     membership: ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
     retain_refresh_tokens: bool | None = None
     scopes: list[str]
@@ -4043,7 +4043,7 @@ class SecurityCandidateLdapVerificationResponse(APIModel):
 
 
 class SecurityCandidateRequestAuthentication(APIModel):
-    admin_password: str | None = None
+    admin_password: SecretStr | None = None
     expected_revision: Annotated[int, Field(ge=1)]
     group: Literal["authentication"]
     providers: (

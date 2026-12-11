@@ -21,6 +21,7 @@ from ._interactions import (
 )
 from ._sessions import SessionState, validate_client_id
 from ._transport import (
+    authentication_browser_origin,
     decode_json,
     decode_model,
     form_body,
@@ -58,6 +59,9 @@ class AsyncClient:
     ) -> None:
         client_options = options or ClientOptions()
         self._base_url = normalize_base_url(base_url)
+        self._authentication_browser_origin = authentication_browser_origin(
+            client_options.authentication_browser_origin, self._base_url
+        )
         self._token = AccessToken(token) if isinstance(token, str) else token
         self._session: SessionState | None = None
         self._session_lock = Lock()
