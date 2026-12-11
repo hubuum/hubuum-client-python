@@ -20,6 +20,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Breaking change for typed API callers.** The SDK requires Pydantic 2.12 or
+  newer. Generated optional fields that forbid null use Pydantic's omission
+  sentinel. Omit those keywords to use the server default. Nullable fields
+  still accept explicit `None`. Use `uuid.UUID` for UUID path arguments.
+- Runtime provider candidates accept typed OIDC and OAuth definitions, including
+  membership, admission and delegated bearer policies. The convenience
+  constructors pair each definition with the matching provider kind.
+
 - The unreleased server contract target is v0.0.25, with 291 operations and 485
   schemas. Final release qualification is pending.
 - **Breaking server behavior:** direct authentication preflight/reset and

@@ -27,6 +27,7 @@ from hubuum_client import (
     SecurityCandidateActivated,
     SecurityCandidateRequest,
 )
+from hubuum_client.api.models import OAuthProviderDefinition, OidcProviderDefinition
 
 
 def emit(event, *, acknowledge=False):
@@ -67,15 +68,25 @@ async def setup(local, config):
     passed("local administrator session is available before external setup")
     state = await resolve(local.admin.effective_authentication_settings())
     existing = next((p.provider_id for p in state.providers if p.name == "python-consumer"), None)
-    provider = AuthenticationProviderInput(
-        provider_id=existing,
-        name="python-consumer",
-        kind=config["kind"],
-        configuration=config["definition"],
-        credential=ProviderCredentialInput(action="reference", alias="sdk_client")
+    credential = (
+        ProviderCredentialInput(action="reference", alias="sdk_client")
         if config["use_reference"]
-        else ProviderCredentialInput(action="replace", value=SecretStr(config["client_secret"])),
+        else ProviderCredentialInput(action="replace", value=SecretStr(config["client_secret"]))
     )
+    if config["kind"] == "oidc":
+        provider = AuthenticationProviderInput.oidc(
+            "python-consumer",
+            OidcProviderDefinition.model_validate(config["definition"]),
+            credential,
+            provider_id=existing,
+        )
+    else:
+        provider = AuthenticationProviderInput.oauth(
+            "python-consumer",
+            OAuthProviderDefinition.model_validate(config["definition"]),
+            credential,
+            provider_id=existing,
+        )
     selection = [provider]
     if config["use_reference"]:
         selection.append(

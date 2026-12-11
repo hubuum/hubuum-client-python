@@ -6,6 +6,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any, get_type_hints
+from uuid import UUID
 
 import httpx
 import pytest
@@ -86,6 +87,31 @@ def example(schema: dict[str, Any], seen: tuple[str, ...] = ()) -> Any:
 
 async def resolve(value: Any) -> Any:
     return await value if inspect.isawaitable(value) else value
+
+
+@pytest.mark.parametrize("asynchronous", [True, False])
+async def test_candidate_lookup_validates_uuid_before_transport(asynchronous: bool) -> None:
+    requests = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.path)
+        return httpx.Response(404)
+
+    client = (AsyncClient if asynchronous else Client)(
+        "https://sdk.test", token="fixture", transport=httpx.MockTransport(handle)
+    )
+    identifier = UUID("2d8197e5-8007-46aa-a19d-02423fda9971")
+    try:
+        method = client.api.admin.get_runtime_settings_security_candidates_by_id
+        assert get_type_hints(method)["id_"] is UUID
+        with pytest.raises(ValueError, match="UUID"):
+            await resolve(method("invalid"))  # type: ignore[arg-type]
+        assert not requests
+        with pytest.raises(APIError):
+            await resolve(method(identifier))
+        assert requests == [f"/api/v1/admin/runtime-settings/security-candidates/{identifier}"]
+    finally:
+        await resolve(client.close())
 
 
 def test_every_operation_and_schema_has_a_typed_public_surface() -> None:

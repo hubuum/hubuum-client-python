@@ -62,6 +62,29 @@ def test_typed_oidc_provider_preserves_exact_issuer(issuer: str) -> None:
     assert oidc_definition(issuer).wire_payload()["issuer"] == issuer
 
 
+def test_high_level_oidc_candidate_accepts_the_typed_definition() -> None:
+    provider = AuthenticationProviderInput.oidc(
+        "test",
+        oidc_definition("https://ID.example:443/Realm"),
+        ProviderCredentialInput(action="keep"),
+    )
+    assert isinstance(provider.configuration, OidcProviderDefinition)
+    body = provider.wire_payload()["configuration"]
+    assert isinstance(body, dict)
+    assert body["issuer"] == "https://ID.example:443/Realm"
+    assert body["credential"] == {"action": "keep"}
+
+
+def test_generated_candidate_rejects_explicit_null_boolean() -> None:
+    values = {"group": "authentication", "expected_revision": 1}
+    assert (
+        "release_ownership"
+        not in SecurityCandidateRequestAuthentication.model_validate(values).wire_payload()
+    )
+    with pytest.raises(ValidationError):
+        SecurityCandidateRequestAuthentication.model_validate({**values, "release_ownership": None})
+
+
 @pytest.mark.parametrize(
     "issuer",
     [

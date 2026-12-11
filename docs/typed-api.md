@@ -59,6 +59,11 @@ manage proof lifetimes and bound operations.
 
 ## Wire names, omission, and clearing
 
+Use `uuid.UUID` for UUID path parameters. Both clients validate these identifiers
+before sending the request. Omit optional non-nullable properties to use the
+server default. Such fields use Pydantic's omission sentinel when absent.
+Use `model_fields_set` to check whether a caller supplied a field.
+
 Models preserve the OpenAPI wire fields. Python keywords use an alias:
 `SearchHydrationRequest(class_=...)` sends `class`. Omitted properties stay
 omitted. Explicit `None` is sent as JSON null, including relation-label clearing:

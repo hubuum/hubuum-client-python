@@ -138,6 +138,13 @@ never returns their values. Explicit wire serialization is the only method that
 reveals secret inputs for transmission. Invalid secret-bearing model inputs
 produce redacted validation details, including `errors()`.
 
+Pass an `OidcProviderDefinition` or `OAuthProviderDefinition` from
+`hubuum_client.api.models` to `AuthenticationProviderInput.oidc(name, definition,
+credential)` or `AuthenticationProviderInput.oauth(name, definition, credential)`.
+Their fields include typed admission and membership policies, and OIDC accepts a
+`DelegatedBearerPolicy` with the web application's audience and allowed client IDs.
+Existing dictionary inputs are validated against the selected provider model.
+
 When assigning an LDAP bind password reference or an OIDC/OAuth client secret
 reference, pass `admin_password=SecretStr(password)` on the authentication
 candidate. Supply the acting local administrator's current password. The typed

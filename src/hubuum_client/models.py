@@ -20,6 +20,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    InstanceOf,
     JsonValue,
     ModelWrapValidatorHandler,
     RootModel,
@@ -2840,10 +2841,70 @@ class AuthenticationProviderInput(APIModel):
     kind: Literal["ldap", "oidc", "oauth"]
     source: Literal["runtime", "deployment"] = "runtime"
     enabled: bool = True
-    configuration: dict[str, JsonValue] | None = None
+    configuration: (
+        InstanceOf[_wire_models.OidcProviderDefinition]
+        | InstanceOf[_wire_models.OAuthProviderDefinition]
+        | dict[str, JsonValue]
+        | None
+    ) = None
     credential: ProviderCredentialInput | None = None
     bind_password: SecretStr | None = Field(default=None, min_length=1)
     adopt_deployment: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_provider_definition(cls, values: Any) -> Any:
+        if not isinstance(values, Mapping) or values.get("configuration") is None:
+            return values
+        definition = values["configuration"]
+        if values.get("kind") == "oidc":
+            definition = _wire_models.OidcProviderDefinition.model_validate(definition)
+        elif values.get("kind") == "oauth":
+            definition = _wire_models.OAuthProviderDefinition.model_validate(definition)
+        return {**values, "configuration": definition}
+
+    @classmethod
+    def oidc(
+        cls,
+        name: str,
+        definition: _wire_models.OidcProviderDefinition,
+        credential: ProviderCredentialInput,
+        *,
+        provider_id: UUID | None = None,
+        enabled: bool = True,
+    ) -> Self:
+        return cls(
+            name=name,
+            kind="oidc",
+            configuration=definition,
+            credential=credential,
+            provider_id=provider_id,
+            enabled=enabled,
+        )
+
+    @classmethod
+    def oauth(
+        cls,
+        name: str,
+        definition: _wire_models.OAuthProviderDefinition,
+        credential: ProviderCredentialInput,
+        *,
+        provider_id: UUID | None = None,
+        enabled: bool = True,
+    ) -> Self:
+        return cls(
+            name=name,
+            kind="oauth",
+            configuration=definition,
+            credential=credential,
+            provider_id=provider_id,
+            enabled=enabled,
+        )
+
+    def _definition_payload(self) -> dict[str, JsonValue] | None:
+        if isinstance(self.configuration, APIModel):
+            return self.configuration.wire_payload()
+        return self.configuration
 
     @field_validator("name")
     @classmethod
@@ -2890,8 +2951,9 @@ class AuthenticationProviderInput(APIModel):
         return self
 
     def _validate_definition(self) -> None:
-        if self.configuration is not None and any(
-            key in self.configuration
+        definition = self._definition_payload()
+        if definition is not None and any(
+            key in definition
             for key in (
                 "credential",
                 "bind_password",
@@ -2901,15 +2963,13 @@ class AuthenticationProviderInput(APIModel):
             )
         ):
             raise _api_validation_error(type(self))
-        if self.configuration is not None:
+        if definition is not None:
             if self.kind == "ldap":
-                if not _valid_authentication_endpoint(
-                    self.configuration.get("url"), {"ldap", "ldaps"}
-                ):
+                if not _valid_authentication_endpoint(definition.get("url"), {"ldap", "ldaps"}):
                     raise _api_validation_error(type(self))
                 if (
                     self.bind_password is not None
-                    and self.configuration.get("bind_password_ref") is not None
+                    and definition.get("bind_password_ref") is not None
                 ):
                     raise _api_validation_error(type(self))
             else:
@@ -2919,7 +2979,7 @@ class AuthenticationProviderInput(APIModel):
                     else ("authorization_endpoint", "token_endpoint", "profile_endpoint")
                 )
                 for key in keys:
-                    if not _valid_authentication_endpoint(self.configuration.get(key), {"https"}):
+                    if not _valid_authentication_endpoint(definition.get(key), {"https"}):
                         raise _api_validation_error(type(self))
 
     def wire_payload(self) -> dict[str, JsonValue]:
@@ -2933,8 +2993,9 @@ class AuthenticationProviderInput(APIModel):
             result["adopt_deployment"] = True
         if self.provider_id is not None:
             result["provider_id"] = str(self.provider_id)
-        if self.configuration is not None:
-            definition = self.configuration.copy()
+        definition = self._definition_payload()
+        if definition is not None:
+            definition = definition.copy()
             if self.credential is not None:
                 definition["credential"] = self.credential.wire_payload()
             if "bind_password" in self.model_fields_set:

@@ -12,6 +12,7 @@ from ipaddress import ip_address
 from types import MappingProxyType
 from typing import Any, Generic, TypeVar, cast
 from urllib.parse import quote_plus, unquote, urlsplit
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -587,6 +588,16 @@ def api_body(
     except (KeyError, TypeError, ValueError):
         error = ValueError("Invalid typed API request body")
     raise error
+
+
+def uuid_path(value: UUID | str) -> str:
+    """Encode a UUID path segment, accepting valid strings from existing callers."""
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, str):
+        with suppress(ValueError):
+            return str(UUID(value))
+    raise ValueError("Expected a UUID path parameter")
 
 
 def api_options(  # noqa: PLR0913 -- path, query and header controls are independent wire locations.
