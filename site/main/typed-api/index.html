@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.1.4">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -38,7 +38,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
@@ -59,7 +59,7 @@
     
       <link rel="stylesheet" href="https://hubuum.github.io/assets/stylesheets/hubuum.css">
     
-    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -259,7 +259,7 @@
     
     
       <li class="md-tabs__item md-tabs__item--active">
-        <a href="../credentials/" class="md-tabs__link">
+        <a href="../authentication/" class="md-tabs__link">
           
   
   Guides
@@ -587,6 +587,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External authentication
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1417,9 +1444,9 @@
 
 
 <h1 id="complete-typed-api">Complete typed API<a class="headerlink" href="#complete-typed-api" title="Permanent link">&para;</a></h1>
-<p>Client 0.0.15 provides <code>client.api</code> and <code>async_client.api</code> for all <strong>272
-operations</strong> in the pinned Hubuum v0.0.22 contract. Every operation has an explicit
-Python signature, request type, and response type. All <strong>431 named schemas</strong> are
+<p>The unreleased development version provides <code>client.api</code> and <code>async_client.api</code>
+for all <strong>291 operations</strong> in the pinned Hubuum v0.0.25 contract. Every operation
+has an explicit Python signature, request type, and response type. All <strong>485 named schemas</strong> are
 available in <code>hubuum_client.api.models</code>, including discriminated variants, enums,
 scalar aliases, arbitrary JSON where the contract permits it, and nested results.
 The <a href="../typed-operations/">operation table</a> maps every route to its typed method.</p>
@@ -1458,7 +1485,19 @@ Authentication, session refresh, URL validation, transport configuration, and
 error mapping are shared with the existing client. Use <code>login_session()</code> to
 install a managed session: low-level <code>api.auth</code> operations return protocol models
 and do not install or rotate client session state themselves.</p>
+<p>Browser operations send form-encoded fields and do not automatically attach the
+client bearer or follow redirects. <code>APIResponse.headers</code> contains redirect
+locations and cookie headers; the HTTP client maintains server cookies.
+Interaction-secret operations require the caller's <code>Authorization:
+Hubuum-Interaction ...</code> header. Interaction creation sends no bearer by default;
+set <code>OpenAPIOptions(use_bearer=True)</code> for an authenticated approval flow.
+Prefer the higher-level <a href="../authentication/">authentication workflows</a>, which
+manage proof lifetimes and bound operations.</p>
 <h2 id="wire-names-omission-and-clearing">Wire names, omission, and clearing<a class="headerlink" href="#wire-names-omission-and-clearing" title="Permanent link">&para;</a></h2>
+<p>Use <code>uuid.UUID</code> for UUID path parameters. Both clients validate these identifiers
+before sending the request. Omit optional non-nullable properties to use the
+server default. Such fields use Pydantic's omission sentinel when absent.
+Use <code>model_fields_set</code> to check whether a caller supplied a field.</p>
 <p>Models preserve the OpenAPI wire fields. Python keywords use an alias:
 <code>SearchHydrationRequest(class_=...)</code> sends <code>class</code>. Omitted properties stay
 omitted. Explicit <code>None</code> is sent as JSON null, including relation-label clearing:</p>
@@ -1747,7 +1786,7 @@ and typed search events against the immutable server image.</p>
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.tabs","navigation.tabs.sticky","navigation.sections","navigation.path","navigation.top","navigation.footer","navigation.instant","navigation.instant.progress","content.action.edit","content.code.copy","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
       
         <script src="../assets/javascripts/versions.js"></script>

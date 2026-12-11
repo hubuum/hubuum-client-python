@@ -20,14 +20,14 @@
         <link rel="prev" href="../client/">
       
       
-        <link rel="next" href="../credentials/">
+        <link rel="next" href="../authentication/">
       
       
         
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.1.4">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -38,7 +38,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
@@ -59,7 +59,7 @@
     
       <link rel="stylesheet" href="https://hubuum.github.io/assets/stylesheets/hubuum.css">
     
-    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -259,7 +259,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="../credentials/" class="md-tabs__link">
+        <a href="../authentication/" class="md-tabs__link">
           
   
   Guides
@@ -579,6 +579,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#authentication-project-candidate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Authentication project candidate
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#typed-parity" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -843,6 +854,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External authentication
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1427,6 +1465,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#authentication-project-candidate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Authentication project candidate
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#typed-parity" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1765,14 +1814,40 @@
 <p><code>Verified</code> means the complete Docker-backed suite passed for the exact
 client/server pair. The current server target is selected by tag and locked to
 an immutable multi-platform image:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888
 </code></pre></div>
 <p>The tag identifies the supported server release; the digest prevents that tag
 from resolving to different content later. The same reference is stored in
 <code>src/hubuum_client/_constants.py</code>, the e2e wrapper, and CI.</p>
+<h2 id="authentication-project-candidate">Authentication project candidate<a class="headerlink" href="#authentication-project-candidate" title="Permanent link">&para;</a></h2>
+<p>The <code>project/auth-support</code> branch has an additional project-only contract pinned
+in <a href="../authentication-project-source.json">authentication-project-source.json</a>.
+It records accepted server source, tested merge, CI artifact archive checksum,
+production manifests/configs, live fixture hashes, canonical OpenAPI checksum and
+the separate 32-operation snapshot. All 48 shared wire cases are consumed by the
+unit suite. This snapshot records the earlier project candidate separately from
+the unreleased v0.0.25 contract; published 0.0.15 compatibility is unchanged.</p>
+<p>See <a href="../authentication/">external authentication</a> for supported client flows and
+reproduction. Native Keycloak ID-token/UserInfo and synthetic OAuth qualification
+passed <strong>66/66 checks</strong> on clean source <code>e89eefd5d2f242f0cca422bc71db06a0e6a906a7</code>:
+11 checks per profile and client mode. The
+<a href="../assets/authentication-qualification.json">sanitized ledger</a> pins the exact source,
+consumer/controller, accepted server production image, PostgreSQL 18.6 and
+Keycloak 26.8.2 digests and report hashes. All six modes preserved preview table
+counts and the exact session family during renewal, then checked fresh approval
+or explicit OAuth rejection, logout, repeat identity and local recovery.</p>
+<p>The unchanged canonical v0.0.22 Docker suite separately passed <strong>60 core and
+4 recovery tests</strong>, including eight full restore cycles, on Python 3.14.10.
+The complete unit suite passed 2,777 tests (10 existing bodyless skips) with
+98.4% coverage; Python 3.11–3.14 and all ten application CI jobs passed on the
+qualified source. Later evidence-only documentation updates must preserve the
+qualified runtime, consumer, fixture, build and lockfile input trees. Real GitHub
+client qualification and ecosystem acceptance remain owned by server #581;
+Google and Apple are outside the initial milestone. Project candidate artifacts
+are temporary CI inputs and must be requalified after expiry or source drift.</p>
 <h2 id="typed-parity">Typed parity<a class="headerlink" href="#typed-parity" title="Permanent link">&para;</a></h2>
 <p>The <code>client.api</code> interface, available since 0.0.13, provides matching sync and
-async types for all 272 operations and 431 schemas in this pinned contract. See
+async types for all 291 operations and 485 schemas in the development contract. See
 <a href="../typed-api/">typed API usage</a> and the <a href="../typed-operations/">operation table</a>.
 Existing convenience services retain their established return types.</p>
 <h2 id="before-upgrading">Before upgrading<a class="headerlink" href="#before-upgrading" title="Permanent link">&para;</a></h2>
@@ -1781,6 +1856,10 @@ Use <a href="../credentials/">credential approvals</a> before protected mutation
 <a href="../schema/">schema evolution</a> when changing validation policy on populated
 classes. The registered OpenAPI surface covers all 272 operations; dedicated
 typed services and generic operation calls are distinguished in the API guides.</p>
+<p>The unreleased development version targets v0.0.25; qualification is pending.
+On v0.0.25, direct authentication preflight/reset and authorization
+replacement/reset return conflicts. Migrate those operations to verified
+security candidates and use <code>release_ownership</code> for deployment resets.</p>
 <p>Stop old API and worker processes, apply the server v0.0.22 migrations and role
 grants during a quiet period, then
 start matching API, worker, template-worker, and restore-executor binaries.
@@ -1946,13 +2025,13 @@ annotations remain available in the schema dictionary.</p>
         
         
           
-          <a href="../credentials/" class="md-footer__link md-footer__link--next" aria-label="Next: Credential approvals">
+          <a href="../authentication/" class="md-footer__link md-footer__link--next" aria-label="Next: External authentication">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Credential approvals
+                External authentication
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2003,7 +2082,7 @@ annotations remain available in the schema dictionary.</p>
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.tabs","navigation.tabs.sticky","navigation.sections","navigation.path","navigation.top","navigation.footer","navigation.instant","navigation.instant.progress","content.action.edit","content.code.copy","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
       
         <script src="../assets/javascripts/versions.js"></script>

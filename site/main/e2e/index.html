@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.1.4">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -38,7 +38,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
@@ -59,7 +59,7 @@
     
       <link rel="stylesheet" href="https://hubuum.github.io/assets/stylesheets/hubuum.css">
     
-    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -257,7 +257,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="../credentials/" class="md-tabs__link">
+        <a href="../authentication/" class="md-tabs__link">
           
   
   Guides
@@ -582,6 +582,33 @@
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External authentication
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
               
                 
                   
@@ -1353,7 +1380,7 @@
 <h1 id="docker-backed-end-to-end-tests">Docker-backed end-to-end tests<a class="headerlink" href="#docker-backed-end-to-end-tests" title="Permanent link">&para;</a></h1>
 <p>The e2e suite builds the project wheel, installs that artifact into an isolated
 virtual environment, and exercises the installed distribution against a real
-Hubuum v0.0.22 server and PostgreSQL database. It covers public probes, login,
+Hubuum v0.0.25 server and PostgreSQL database. It covers public probes, login,
 public configuration, typed CRUD, natural-key addressing, forced multi-page
 cursor traversal and metadata, typed nested object-data filters (including
 scalar, numeric, array, structure, null, combined, and network cases),
@@ -1392,6 +1419,9 @@ enforced schema revisions.</p>
 <h2 id="canonical-command">Canonical command<a class="headerlink" href="#canonical-command" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>./scripts/run-e2e-tests.sh
 </code></pre></div>
+<p>The disposable stack requires OpenSSL to generate an ephemeral runtime-settings
+encryption key. The server and restore executor share that key for the run.
+Recovery tests pace restore stages to respect the server's admission limit.</p>
 <p>The wrapper:</p>
 <ol>
 <li>builds the wheel and installs its <code>test</code> extra into a temporary virtual
@@ -1442,7 +1472,7 @@ also checks the generated container name and matching local mapped URL.</p>
 <tr>
 <td><code>HUBUUM_E2E_SERVER_IMAGE</code></td>
 <td>Override the server image</td>
-<td>Immutable v0.0.22 tag and digest</td>
+<td>Immutable v0.0.25 tag and digest</td>
 </tr>
 <tr>
 <td><code>HUBUUM_E2E_POSTGRES_IMAGE</code></td>
@@ -1491,10 +1521,10 @@ Discovery uses the submitted task's server timestamp to exclude unrelated
 history, including on caller-managed servers, without relying on clock agreement
 between the client and server.</p>
 <h2 id="session-api-verification">Session API verification<a class="headerlink" href="#session-api-verification" title="Permanent link">&para;</a></h2>
-<p>The complete pinned v0.0.22 suite requires session checks in both runtimes.
+<p>The complete pinned v0.0.25 suite requires session checks in both runtimes.
 They exercise real rotation, family replay invalidation, and logout without
 waiting for the access-token deadline.</p>
-<p>For focused iteration against a caller-managed disposable v0.0.22 server, run:</p>
+<p>For focused iteration against a caller-managed disposable v0.0.25 server, run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">HUBUUM_E2E_BASE_URL</span><span class="o">=</span>http://127.0.0.1:8080<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">HUBUUM_E2E_ADMIN_PASSWORD</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">TEST_ADMIN_PASSWORD</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>./scripts/run-e2e-tests.sh<span class="w"> </span>-k<span class="w"> </span><span class="s1">'live_session or live_async_session'</span>
@@ -1612,7 +1642,7 @@ replace the complete pinned suite and its disposable recovery checks.</p>
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.tabs","navigation.tabs.sticky","navigation.sections","navigation.path","navigation.top","navigation.footer","navigation.instant","navigation.instant.progress","content.action.edit","content.code.copy","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
-      <script src="../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
       
       
         <script src="../assets/javascripts/versions.js"></script>
