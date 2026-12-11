@@ -11,13 +11,19 @@
 [Hubuum](https://github.com/hubuum/hubuum) asset-management API. It provides
 matching synchronous and asynchronous clients, Pydantic v2 models, typed
 resource IDs, immutable queries, cursor pagination, structured errors, and a
-contract-checked interface for all 272 operations in the server's OpenAPI
+contract-checked interface for all 291 operations in the server's OpenAPI
 surface.
 
 Version **0.0.15** (November 9, 2026) targets Hubuum server **v0.0.22**. Compatibility is tested
 against the tag-and-digest server image recorded in the
 [compatibility matrix](docs/compatibility.md), including repeated full restores
 and JSON-null recovery in both runtimes.
+
+The `project/auth-support` integration branch additionally provides generic
+Hubuum-owned external authentication and runtime provider administration. See
+[external authentication](docs/authentication.md) for its separately pinned
+project contract and qualification limits. The unreleased development contract
+tracks server v0.0.25; final release qualification is pending.
 
 Runtime configuration uses server-discovered groups, field types, labels, help,
 limits, and enum explanations. Matching sync/async helpers read current values,
@@ -38,8 +44,8 @@ including token creation/renewal, user passwords, credential-bearing imports,
 and restore confirmation. [Task discovery](docs/querying.md#task-discovery)
 supports resource, lifecycle, and retained-option filters for all seven task kinds.
 
-The [complete typed API](docs/typed-api.md) exposes all 272 server
-operations and 431 schemas through matching sync and async interfaces.
+The [complete typed API](docs/typed-api.md) exposes all 291 server
+operations and 485 schemas through matching sync and async interfaces.
 The [service-account convenience API](docs/service-accounts.md) adds guarded
 pagination, lifecycle management, and integration with principal-token workflows.
 
@@ -49,7 +55,7 @@ pagination, lifecycle management, and integration with principal-token workflows
 python -m pip install hubuum-client
 ```
 
-Python 3.11 or newer is required. The runtime dependencies are only
+Python 3.11 or newer and Pydantic 2.12 or newer are required. The runtime dependencies are only
 [HTTPX](https://www.python-httpx.org/) and
 [Pydantic](https://docs.pydantic.dev/).
 
@@ -148,7 +154,7 @@ Structured JSON and SSE search are available through `openapi.call()` and
 The [upgrade notes](docs/compatibility.md#v0020-target) cover the required
 maintenance window, interactive-session migration, and format 10 backups.
 
-Every v0.0.22 OpenAPI operation is registered by its stable `operationId`:
+Every v0.0.25 OpenAPI operation is registered by its stable `operationId`:
 
 ```python
 from hubuum_client import OpenAPIOptions

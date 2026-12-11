@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the immutable Hubuum v0.0.22 OpenAPI source."""
+"""Validate the immutable Hubuum v0.0.25 OpenAPI source."""
 
 from __future__ import annotations
 
@@ -11,14 +11,15 @@ import sys
 import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
+from types import ModuleType
 from typing import Any, TypeAlias
 from urllib.parse import urlsplit
 
-TARGET_REVISION = "242285411044459c3ac73563d9338905f3b4f377"
+TARGET_REVISION = "ccf4f8456f24f6136286e82cda30fddfa3981a5a"
 TARGET_URL = f"https://raw.githubusercontent.com/hubuum/hubuum/{TARGET_REVISION}/docs/openapi.json"
-TARGET_SHA256 = "4981b76ff4e4a96392f9a59e41e3c2e86b1d4b3d7049911b7565c224ba7ca2b7"
-TARGET_VERSION = "0.0.22"
-TARGET_OPERATION_COUNT = 272
+TARGET_SHA256 = "4098983c0e86375a41d8c5e0f922c90e569bb7590a8ff2b5ac52a5acb93ea6f9"
+TARGET_VERSION = "0.0.25"
+TARGET_OPERATION_COUNT = 291
 MAX_SOURCE_BYTES = 10 * 1024 * 1024
 HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 REPOSITORY_ROOT = Path(__file__).parents[1]
@@ -131,13 +132,17 @@ def _operation_manifest(document: dict[str, Any]) -> OperationManifest:
     return result
 
 
-def _client_manifest() -> OperationManifest:
+def _client_operations() -> ModuleType:
     spec = importlib.util.spec_from_file_location("_hubuum_client_operations", CLIENT_MANIFEST)
     if spec is None or spec.loader is None:
         raise ValueError("could not load the client operation manifest")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    return module
+
+
+def _client_manifest(module: ModuleType) -> OperationManifest:
     return {
         operation_id: (
             item.method,
@@ -147,6 +152,29 @@ def _client_manifest() -> OperationManifest:
         )
         for operation_id, item in module.OPERATIONS.items()
     }
+
+
+def _security_manifest(document: dict[str, Any]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    policies = {
+        frozenset(): "public",
+        frozenset({frozenset()}): "public",
+        frozenset({frozenset({"bearer_auth"})}): "bearer",
+        frozenset({frozenset({"bearer_auth"}), frozenset({"delegated_keycloak"})}): "bearer",
+        frozenset({frozenset(), frozenset({"bearer_auth"})}): "optional",
+        frozenset({frozenset({"interaction_secret"})}): "capability",
+        frozenset({frozenset({"restore_capability"})}): "capability",
+    }
+    for path, path_item in document.get("paths", {}).items():
+        for method, operation in path_item.items():
+            if method not in HTTP_METHODS or not isinstance(operation, dict):
+                continue
+            requirements = operation.get("security", document.get("security", []))
+            policy = frozenset(frozenset(item) for item in requirements or [])
+            if policy not in policies:
+                raise ValueError(f"unrecognized security requirements for {method.upper()} {path}")
+            result[operation["operationId"]] = policies[policy]
+    return result
 
 
 def validate(source: str) -> bytes:
@@ -172,7 +200,8 @@ def validate(source: str) -> bytes:
         raise ValueError(f"OpenAPI is missing required client operations: {formatted}")
 
     server_manifest = _operation_manifest(document)
-    client_manifest = _client_manifest()
+    module = _client_operations()
+    client_manifest = _client_manifest(module)
     if client_manifest != server_manifest:
         missing_ids = sorted(server_manifest.keys() - client_manifest.keys())
         extra_ids = sorted(client_manifest.keys() - server_manifest.keys())
@@ -185,6 +214,26 @@ def validate(source: str) -> bytes:
             "client operation manifest mismatch: "
             f"missing={missing_ids}, extra={extra_ids}, changed={changed_ids}"
         )
+    expected_security = _security_manifest(document)
+    actual_security = {
+        operation_id: (
+            "optional"
+            if operation_id in module.OPTIONAL_BEARER_OPERATION_IDS
+            else "public"
+            if operation_id in module.PUBLIC_OPERATION_IDS
+            else "capability"
+            if operation_id in module.CAPABILITY_OPERATION_IDS
+            else "bearer"
+        )
+        for operation_id in module.OPERATIONS
+    }
+    if expected_security != actual_security:
+        mismatched = sorted(
+            operation_id
+            for operation_id in expected_security
+            if expected_security[operation_id] != actual_security[operation_id]
+        )
+        raise ValueError(f"client authentication policy mismatch: {mismatched}")
     return payload
 
 

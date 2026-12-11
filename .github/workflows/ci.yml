@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
-    branches: [main]
+    branches: [main, project/auth-support]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +13,8 @@ permissions:
 
 env:
   UV_FROZEN: "1"
-  HUBUUM_TARGET_SERVER_VERSION: "0.0.22"
-  HUBUUM_TARGET_SERVER_IMAGE: ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b
+  HUBUUM_TARGET_SERVER_VERSION: "0.0.25"
+  HUBUUM_TARGET_SERVER_IMAGE: ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888
 
 jobs:
   changes:
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - run: uv sync --extra dev
@@ -75,6 +75,29 @@ jobs:
       - run: uv run zizmor .
       - run: uv run mkdocs build --strict
       - run: uv build
+
+
+      - name: Prepare authentication candidate
+        if: github.ref == 'refs/heads/project/auth-support' || github.base_ref == 'project/auth-support'
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/auth-candidate"
+          cp dist/*.whl dist/*.tar.gz "$RUNNER_TEMP/auth-candidate/"
+          git archive --format=tar.gz --output="$RUNNER_TEMP/auth-candidate/source.tar.gz" HEAD
+          git rev-parse HEAD > "$RUNNER_TEMP/auth-candidate/TESTED_COMMIT"
+          printf '%s\n' "$SOURCE_SHA" > "$RUNNER_TEMP/auth-candidate/SOURCE_COMMIT"
+          printf '%s/actions/runs/%s/attempts/%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/auth-candidate/WORKFLOW_RUN"
+          (cd "$RUNNER_TEMP/auth-candidate" && sha256sum ./* > SHA256SUMS)
+      - name: Retain authentication candidate
+        if: github.ref == 'refs/heads/project/auth-support' || github.base_ref == 'project/auth-support'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/auth-candidate/
+          if-no-files-found: error
+          retention-days: 30
 
   test:
     if: needs.changes.outputs.code == 'true'
@@ -92,7 +115,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - run: uv sync --extra test
@@ -101,7 +124,7 @@ jobs:
   server-contract:
     if: needs.changes.outputs.code == 'true'
     needs: changes
-    name: Hubuum v0.0.22 OpenAPI contract
+    name: Hubuum v0.0.25 OpenAPI contract
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,7 +137,7 @@ jobs:
 
   e2e:
     if: needs.changes.outputs.code == 'true'
-    name: Pinned Hubuum v0.0.22 e2e
+    name: Pinned Hubuum v0.0.25 e2e
     runs-on: ubuntu-latest
     needs: [changes, quality, test, server-contract]
     steps:
@@ -124,7 +147,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

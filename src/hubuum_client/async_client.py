@@ -6,16 +6,25 @@ from asyncio import Lock
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from functools import cached_property
+from time import monotonic
 from typing import TYPE_CHECKING, Any, Self, TypeVar, overload
 
 import httpx
 from pydantic import BaseModel
 
 from ._constants import __version__
+from ._interactions import (
+    MAX_AUTHENTICATION_SECONDS,
+    append_authentication_body,
+    authentication_timeout,
+    completed_response,
+)
 from ._sessions import SessionState, validate_client_id
 from ._transport import (
+    authentication_browser_origin,
     decode_json,
     decode_model,
+    form_body,
     json_body,
     normalize_base_url,
     prepare_request_headers,
@@ -24,7 +33,7 @@ from ._transport import (
     sensitive_request_values,
     validate_relative_path,
 )
-from .errors import TransportError
+from .errors import AuthenticationInteractionError, TransportError
 from .models import ClientConfig, LoginResponse, MeResponse, ProbeResponse, SessionResponse
 from .options import ClientOptions, RequestOptions
 from .streaming import AsyncResponseStream
@@ -50,6 +59,9 @@ class AsyncClient:
     ) -> None:
         client_options = options or ClientOptions()
         self._base_url = normalize_base_url(base_url)
+        self._authentication_browser_origin = authentication_browser_origin(
+            client_options.authentication_browser_origin, self._base_url
+        )
         self._token = AccessToken(token) if isinstance(token, str) else token
         self._session: SessionState | None = None
         self._session_lock = Lock()
@@ -323,7 +335,7 @@ class AsyncClient:
 
     @property
     def openapi(self) -> AsyncOpenAPIOperations:
-        """Return the complete operation-ID interface for all 272 v0.0.22 operations."""
+        """Return the complete operation-ID interface for all 291 v0.0.25 operations."""
         return AsyncOpenAPIOperations(self)
 
     @cached_property
@@ -413,14 +425,67 @@ class AsyncClient:
         )
         request_headers = prepare_request_headers(request_options.headers, bearer_token)
         request_body = json_body(json)
+        is_form = request_headers.get("content-type", "").split(";", 1)[0] == (
+            "application/x-www-form-urlencoded"
+        )
         request = self._http.build_request(
             method.upper(),
             relative_path,
             params=request_options.params,
-            json=request_body,
+            json=None if is_form else request_body,
+            data=form_body(request_body) if is_form else None,
             headers=request_headers,
         )
         return request, request_body
+
+    async def _authentication_response(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> httpx.Response:
+        """One bounded origin-locked attempt; no bearer injection or refresh."""
+        request, body = self._build_request(
+            method, path, json=json, options=RequestOptions(authenticated=False, headers=headers)
+        )
+        request.extensions["timeout"] = authentication_timeout(self._http.timeout)
+        deadline = monotonic() + MAX_AUTHENTICATION_SECONDS
+        response = await self._send_request(request, body, stream=True)
+        try:
+            data = bytearray()
+            async for chunk in response.aiter_bytes():
+                append_authentication_body(data, chunk, deadline)
+            return completed_response(response, data)
+        except httpx.HTTPError:
+            failure = TransportError(
+                request.method,
+                str(request.url.copy_with(query=None, fragment=None)),
+                "Authentication response could not be read",
+            )
+        finally:
+            await response.aclose()
+        raise failure
+
+    async def _authentication_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        response_model: type[T],
+        json: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> T:
+        response = await self._authentication_response(method, path, json=json, headers=headers)
+        raise_api_error(response)
+        return decode_model(response, response_model)
+
+    async def _authentication_bearer(self) -> str:
+        await self._ensure_session()
+        if self._token is None:
+            raise AuthenticationInteractionError("An authenticated client is required")
+        return "Bearer " + self._token.value
 
     async def _send_request(
         self,
@@ -452,6 +517,7 @@ class AsyncClient:
         *,
         json: BaseModel | Mapping[str, Any] | list[Any] | None = None,
         options: RequestOptions | None = None,
+        accepted_statuses: frozenset[int] = frozenset(),
     ) -> httpx.Response:
         if options is None or options.authenticated:
             await self._ensure_session()
@@ -462,7 +528,8 @@ class AsyncClient:
             options=options,
         )
         response = await self._send_request(request, request_body, stream=False)
-        raise_api_error(response)
+        if response.status_code not in accepted_statuses:
+            raise_api_error(response)
         return response
 
     async def _request_stream_response(

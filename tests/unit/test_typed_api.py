@@ -6,12 +6,14 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any, get_type_hints
+from uuid import UUID
 
 import httpx
 import pytest
 from pydantic import BaseModel, PrivateAttr, SecretStr, TypeAdapter, ValidationError
 
 from hubuum_client import (
+    APIError,
     AsyncClient,
     ClassRelationCreate,
     ClassRelationUpdate,
@@ -71,14 +73,45 @@ def example(schema: dict[str, Any], seen: tuple[str, ...] = ()) -> Any:
             return "2026-10-22T12:00:00+00:00"
         if schema.get("format") == "uuid":
             return "00000000-0000-4000-8000-000000000001"
-        if schema.get("pattern", "").startswith("^hca1"):
-            return "hca1." + "a" * 64
+        if schema.get("format") == "uri":
+            return "https://hubuum.test/"
+        pattern = schema.get("pattern", "")
+        for prefix in ("hca1", "hai1", "hcv1"):
+            if pattern.startswith("^" + prefix):
+                return prefix + "." + "a" * 64
+        if pattern.startswith("^(local|"):
+            return "local"
         return "sample"[: schema.get("maxLength", 6)]
     return None
 
 
 async def resolve(value: Any) -> Any:
     return await value if inspect.isawaitable(value) else value
+
+
+@pytest.mark.parametrize("asynchronous", [True, False])
+async def test_candidate_lookup_validates_uuid_before_transport(asynchronous: bool) -> None:
+    requests = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.path)
+        return httpx.Response(404)
+
+    client = (AsyncClient if asynchronous else Client)(
+        "https://sdk.test", token="fixture", transport=httpx.MockTransport(handle)
+    )
+    identifier = UUID("2d8197e5-8007-46aa-a19d-02423fda9971")
+    try:
+        method = client.api.admin.get_runtime_settings_security_candidates_by_id
+        assert get_type_hints(method)["id_"] is UUID
+        with pytest.raises(ValueError, match="UUID"):
+            await resolve(method("invalid"))  # type: ignore[arg-type]
+        assert not requests
+        with pytest.raises(APIError):
+            await resolve(method(identifier))
+        assert requests == [f"/api/v1/admin/runtime-settings/security-candidates/{identifier}"]
+    finally:
+        await resolve(client.close())
 
 
 def test_every_operation_and_schema_has_a_typed_public_surface() -> None:
@@ -94,12 +127,45 @@ def test_every_operation_and_schema_has_a_typed_public_surface() -> None:
             assert all(value is not Any for value in hints.values())
 
 
+@pytest.mark.parametrize("value", ["not-a-url", "https://hubuum.test/" + "a" * 2048])
+def test_authentication_endpoint_rejects_invalid_urls(value: str) -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(models.AuthenticationEndpoint).validate_python(value)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_typed_interaction_forwards_optional_bearer(asynchronous: bool) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-token"
+        return httpx.Response(
+            201, json=example(DOCUMENT["components"]["schemas"]["InteractionBegun"])
+        )
+
+    client = (AsyncClient if asynchronous else Client)(
+        "https://hubuum.test", token="test-token", transport=httpx.MockTransport(handle)
+    )
+    try:
+        body = models.InteractionBeginRequest.model_validate(
+            example(DOCUMENT["components"]["schemas"]["InteractionBeginRequest"])
+        )
+        response = await resolve(
+            client.api.auth.post_auth_interactions(
+                body=body, options=OpenAPIOptions(use_bearer=True)
+            )
+        )
+        assert response.status_code == 201
+    finally:
+        await resolve(client.close())
+
+
 def operation_fixture(operation: dict[str, Any]) -> tuple[str, str | None, Any, str | None, Any]:
     responses = {
         status: response
         for status, response in operation["responses"].items()
-        if status.startswith("2")
+        if status.startswith("2") or status == "303"
     }
+    if not responses:
+        responses = {"409": operation["responses"]["409"]}
     status, response = next(iter(responses.items()))
     response_media = next(iter(response.get("content", {})), None)
     response_data = (
@@ -135,6 +201,15 @@ def operation_arguments(
     return arguments
 
 
+def assert_request_body(request: httpx.Request, body_media: str | None, request_body: Any) -> None:
+    if body_media:
+        assert request.headers["content-type"] == body_media
+        if body_media == "application/x-www-form-urlencoded":
+            assert dict(httpx.QueryParams(request.content)) == request_body
+        else:
+            assert json.loads(request.content) == request_body
+
+
 @pytest.mark.parametrize("operation_id", tuple(COVERAGE))
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
@@ -152,9 +227,7 @@ async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
             assert "authorization" not in request.headers
         else:
             assert request.headers["authorization"] == "Bearer test-token"
-        if body_media:
-            assert request.headers["content-type"] == body_media
-            assert json.loads(request.content) == request_body
+        assert_request_body(request, body_media, request_body)
         headers = {"X-Next-Cursor": "next", "X-Total-Count": "17", "ETag": '"revision"'}
         if response_media:
             headers["content-type"] = response_media
@@ -169,6 +242,12 @@ async def test_all_typed_operations_validate_wire_bodies_and_decode_responses(
         entry = COVERAGE[operation_id]
         method = getattr(getattr(client.api, entry["service"]), entry["method"])
         arguments = operation_arguments(method, operation, body_media, request_body)
+        if status == "409":
+            with pytest.raises(APIError) as error:
+                await resolve(method(**arguments))
+            assert error.value.status_code == 409
+            assert len(calls) == 1
+            return
         result = method(**arguments)
         if response_media == "text/event-stream":
             if asynchronous:
@@ -259,6 +338,15 @@ async def test_invalid_response_and_request_diagnostics_are_secret_safe(asynchro
             await resolve(method(body={"password": "request-secret"}))
     finally:
         await resolve(client.close())
+
+
+def test_provider_replacement_keeps_write_only_value_secret() -> None:
+    model = models.ProviderCredentialInputReplace.model_validate(
+        {"action": "replace", "value": "replacement-fixture"}
+    )
+    assert isinstance(model.value, SecretStr)
+    assert "replacement-fixture" not in model.model_dump_json()
+    assert model.wire_payload()["value"] == "replacement-fixture"
 
 
 def test_secret_models_and_arbitrary_json_preserve_wire_shapes() -> None:

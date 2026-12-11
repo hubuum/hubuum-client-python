@@ -39,6 +39,20 @@ def test_default_contract_check_uses_vendored_document(
     assert values["main"]([]) == 0
 
 
+def test_contract_check_rejects_authentication_policy_drift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository_root = Path(__file__).parents[2]
+    values = run_path(str(repository_root / "scripts" / "check-openapi-contract.py"))
+    validate = values["validate"]
+    operations = values["_client_operations"]()
+    monkeypatch.setattr(operations, "CAPABILITY_OPERATION_IDS", frozenset())
+    monkeypatch.setitem(validate.__globals__, "_client_operations", lambda: operations)
+
+    with pytest.raises(ValueError, match="authentication policy mismatch"):
+        validate(str(values["LOCAL_OPENAPI"]))
+
+
 def test_contract_script_upstream_check_and_update_are_explicit(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

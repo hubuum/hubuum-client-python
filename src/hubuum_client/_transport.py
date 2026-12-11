@@ -8,9 +8,11 @@ from collections.abc import Mapping
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from ipaddress import ip_address
 from types import MappingProxyType
 from typing import Any, Generic, TypeVar, cast
 from urllib.parse import quote_plus, unquote, urlsplit
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -46,6 +48,8 @@ _SENSITIVE_KEY_PARTS = (
     "password",
     "passwd",
     "secret",
+    "nonce",
+    "receipt",
     "token",
 )
 _SENSITIVE_BODY_KEYS = {
@@ -154,6 +158,28 @@ def normalize_base_url(value: str) -> str:
     return value.rstrip("/") + "/"
 
 
+def authentication_browser_origin(value: str | None, base_url: str) -> str:
+    if value is None:
+        return base_url
+    normalized = normalize_base_url(value)
+    parsed = urlsplit(value)
+    if (
+        parsed.path not in {"", "/"}
+        or "?" in value
+        or "#" in value
+        or any(c.isspace() for c in value)
+    ):
+        raise ConfigurationError("Expected a browser origin without a path, query or fragment")
+    if parsed.scheme == "http" and parsed.hostname != "localhost":
+        try:
+            loopback = ip_address(parsed.hostname or "").is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ConfigurationError("HTTP browser origins require a loopback address")
+    return normalized
+
+
 def validate_relative_path(path: str) -> str:
     """Reject origins and traversal before a relative API route reaches httpx."""
     _reject_ambiguous_characters(path, label="API path")
@@ -199,11 +225,22 @@ def json_body(value: BaseModel | Mapping[str, Any] | list[Any] | None) -> Any:
     return value
 
 
+def form_body(value: Any) -> dict[str, str]:
+    """Validate form fields without exposing rejected values."""
+    if not isinstance(value, Mapping) or not all(
+        isinstance(key, str) and isinstance(item, str) for key, item in value.items()
+    ):
+        raise ValueError("Form bodies must contain only string fields")
+    return dict(value)
+
+
 def _sensitive_key(value: object) -> bool:
     if not isinstance(value, str):
         return False
     normalized = value.casefold().replace("-", "_")
-    return any(part in normalized for part in _SENSITIVE_KEY_PARTS)
+    return normalized in {"code", "csrf", "state", "user_code"} or any(
+        part in normalized for part in _SENSITIVE_KEY_PARTS
+    )
 
 
 def _collect_sensitive_values(value: Any, result: set[str], *, sensitive: bool = False) -> None:
@@ -242,7 +279,11 @@ def sensitive_request_values(
         if _sensitive_key(name) and value:
             result.add(value)
             scheme, separator, credential = value.partition(" ")
-            if separator and scheme.casefold() in {"basic", "bearer"} and credential:
+            if (
+                separator
+                and scheme.casefold() in {"basic", "bearer", "hubuum-interaction"}
+                and credential
+            ):
                 result.add(credential)
     for name, value in httpx.QueryParams(params).multi_items():
         if _sensitive_key(name) and value:
@@ -278,7 +319,12 @@ def _response_request_secrets(response: httpx.Response) -> set[str]:
     request = response.request
     body: Any = None
     with suppress(UnicodeDecodeError, ValueError):
-        body = json.loads(request.content) if request.content else None
+        if request.headers.get("content-type", "").split(";", 1)[0] == (
+            "application/x-www-form-urlencoded"
+        ):
+            body = dict(httpx.QueryParams(request.content))
+        else:
+            body = json.loads(request.content) if request.content else None
     return sensitive_request_values(request.headers, body, request.url.params)
 
 
@@ -544,6 +590,16 @@ def api_body(
     raise error
 
 
+def uuid_path(value: UUID | str) -> str:
+    """Encode a UUID path segment, accepting valid strings from existing callers."""
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, str):
+        with suppress(ValueError):
+            return str(UUID(value))
+    raise ValueError("Expected a UUID path parameter")
+
+
 def api_options(  # noqa: PLR0913 -- path, query and header controls are independent wire locations.
     operation_id: str,
     path_params: Mapping[str, str | int],
@@ -576,6 +632,16 @@ def api_options(  # noqa: PLR0913 -- path, query and header controls are indepen
         headers=dict(headers),
         content_type=extra.content_type or content_type,
         accept=selected_accept,
+        use_bearer=extra.use_bearer,
+    )
+
+
+def api_response(body: APIValueT, response: httpx.Response) -> APIResponse[APIValueT]:
+    return APIResponse(
+        body,
+        response.status_code,
+        MappingProxyType(dict(response.headers)),
+        tuple(response.headers.get_list("set-cookie")),
     )
 
 
@@ -584,7 +650,7 @@ def decode_api_response(
 ) -> APIResponse[APIValueT]:
     """Validate a contract response without retaining secret-bearing failures."""
     try:
-        if response.status_code in {204, 205} or (not response.content and "" in adapters):
+        if response.status_code in {204, 205, 303} or (not response.content and "" in adapters):
             body = adapters[""].validate_python(None)
         else:
             media = response.headers.get("content-type", "").split(";", 1)[0].strip().casefold()
@@ -602,7 +668,7 @@ def decode_api_response(
             "Response does not match the typed API contract",
         )
     else:
-        return APIResponse(body, response.status_code, MappingProxyType(dict(response.headers)))
+        return api_response(body, response)
     raise error
 
 

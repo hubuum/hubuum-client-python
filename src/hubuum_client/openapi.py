@@ -14,11 +14,15 @@ from pydantic import BaseModel, JsonValue
 from ._operations import (
     CAPABILITY_OPERATION_IDS,
     OPERATIONS,
+    OPTIONAL_BEARER_OPERATION_IDS,
     PUBLIC_OPERATION_IDS,
+    REDIRECT_OPERATION_IDS,
     STREAMING_OPERATION_IDS,
     OperationSpec,
 )
+from ._transport import api_response
 from .errors import DecodeError
+from .models import APIResponse
 from .options import OpenAPIOptions, RequestOptions
 from .streaming import AsyncResponseStream, ResponseStream
 
@@ -35,7 +39,7 @@ def _operation(operation_id: str) -> OperationSpec:
     try:
         return OPERATIONS[operation_id]
     except KeyError:
-        raise ValueError(f"unknown Hubuum v0.0.22 operationId: {operation_id!r}") from None
+        raise ValueError(f"unknown Hubuum v0.0.25 operationId: {operation_id!r}") from None
 
 
 def _operation_path(
@@ -64,12 +68,21 @@ def _request_options(
     *,
     options: OpenAPIOptions,
     default_accept: str,
+    base_url: str,
 ) -> RequestOptions:
+    if options.use_bearer and operation.operation_id not in OPTIONAL_BEARER_OPERATION_IDS:
+        raise ValueError("use_bearer is only supported for optional-bearer operations")
     prepared = {
         key: value
         for key, value in (options.headers or {}).items()
         if key.casefold() not in {"accept", "content-type"}
     }
+    if (
+        operation.method == "POST"
+        and operation.path.startswith("/api/v1/auth/interactions/browser")
+        and not any(key.casefold() == "origin" for key in prepared)
+    ):
+        prepared["Origin"] = str(httpx.URL(base_url).copy_with(raw_path=b"/")).rstrip("/")
     content_type = options.content_type or operation.request_media_type
     if content_type is not None:
         if content_type not in operation.request_media_types:
@@ -81,7 +94,8 @@ def _request_options(
     return RequestOptions(
         params=options.params,
         headers=prepared or None,
-        authenticated=operation.operation_id not in PUBLIC_OPERATION_IDS | CAPABILITY_OPERATION_IDS,
+        authenticated=options.use_bearer
+        or operation.operation_id not in PUBLIC_OPERATION_IDS | CAPABILITY_OPERATION_IDS,
     )
 
 
@@ -112,7 +126,7 @@ def _decode_response(response: httpx.Response, *, accept: str | None) -> OpenAPI
 
 
 class OpenAPIOperations:
-    """Invoke every operation in Hubuum v0.0.22 by its stable OpenAPI operationId."""
+    """Invoke every operation in Hubuum v0.0.25 by its stable OpenAPI operationId."""
 
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -142,15 +156,36 @@ class OpenAPIOperations:
         operation = _operation(operation_id)
         if operation_id in STREAMING_OPERATION_IDS:
             raise ValueError(f"{operation_id} is streaming; use openapi.stream()")
+        request_options = _request_options(
+            operation,
+            options=operation_options,
+            default_accept="application/json",
+            base_url=self._client.base_url,
+        )
+        if operation_options.use_bearer:
+            self._client._authentication_bearer()
         return self._client._request_response(
             operation.method,
             _operation_path(operation, operation_options.path_params),
             json=json,
-            options=_request_options(
-                operation,
-                options=operation_options,
-                default_accept="application/json",
-            ),
+            options=request_options,
+            accepted_statuses=frozenset({303})
+            if operation_id in REDIRECT_OPERATION_IDS
+            else frozenset(),
+        )
+
+    def call_response(
+        self,
+        operation_id: str,
+        *,
+        json: JsonBody = None,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[OpenAPIResult]:
+        """Return the decoded body, status, and headers without following redirects."""
+        _validate_body(_operation(operation_id), json)
+        response = self._response(operation_id, json=json, options=options)
+        return api_response(
+            _decode_response(response, accept=options.accept if options else None), response
         )
 
     @contextmanager
@@ -174,13 +209,14 @@ class OpenAPIOperations:
                 operation,
                 options=operation_options,
                 default_accept="text/event-stream",
+                base_url=self._client.base_url,
             ),
         ) as response:
             yield response
 
 
 class AsyncOpenAPIOperations:
-    """Asynchronous operation-ID interface for the complete v0.0.22 contract."""
+    """Asynchronous operation-ID interface for the complete v0.0.25 contract."""
 
     def __init__(self, client: AsyncClient) -> None:
         self._client = client
@@ -210,15 +246,36 @@ class AsyncOpenAPIOperations:
         operation = _operation(operation_id)
         if operation_id in STREAMING_OPERATION_IDS:
             raise ValueError(f"{operation_id} is streaming; use openapi.stream()")
+        request_options = _request_options(
+            operation,
+            options=operation_options,
+            default_accept="application/json",
+            base_url=self._client.base_url,
+        )
+        if operation_options.use_bearer:
+            await self._client._authentication_bearer()
         return await self._client._request_response(
             operation.method,
             _operation_path(operation, operation_options.path_params),
             json=json,
-            options=_request_options(
-                operation,
-                options=operation_options,
-                default_accept="application/json",
-            ),
+            options=request_options,
+            accepted_statuses=frozenset({303})
+            if operation_id in REDIRECT_OPERATION_IDS
+            else frozenset(),
+        )
+
+    async def call_response(
+        self,
+        operation_id: str,
+        *,
+        json: JsonBody = None,
+        options: OpenAPIOptions | None = None,
+    ) -> APIResponse[OpenAPIResult]:
+        """Return the decoded body, status, and headers without following redirects."""
+        _validate_body(_operation(operation_id), json)
+        response = await self._response(operation_id, json=json, options=options)
+        return api_response(
+            _decode_response(response, accept=options.accept if options else None), response
         )
 
     @asynccontextmanager
@@ -242,6 +299,7 @@ class AsyncOpenAPIOperations:
                 operation,
                 options=operation_options,
                 default_accept="text/event-stream",
+                base_url=self._client.base_url,
             ),
         ) as response:
             yield response

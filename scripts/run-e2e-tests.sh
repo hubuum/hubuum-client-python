@@ -7,7 +7,7 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 source "${SCRIPT_DIR}/_e2e_helpers.sh"
 cd "${REPO_ROOT}"
 
-SERVER_IMAGE="${HUBUUM_E2E_SERVER_IMAGE:-ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b}"
+SERVER_IMAGE="${HUBUUM_E2E_SERVER_IMAGE:-ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888}"
 POSTGRES_IMAGE="${HUBUUM_E2E_POSTGRES_IMAGE:-postgres:18}"
 CONTAINER_RUNTIME="${HUBUUM_E2E_CONTAINER_RUNTIME:-}"
 STARTUP_TIMEOUT="${HUBUUM_E2E_TIMEOUT:-300}"
@@ -101,6 +101,7 @@ db_container="hubuum-python-e2e-db-${suffix}"
 server_container="hubuum-python-e2e-server-${suffix}"
 migration_container="hubuum-python-e2e-migrate-${suffix}"
 executor_container="hubuum-python-e2e-executor-${suffix}"
+runtime_settings_key="base64:$(openssl rand -base64 32)"
 
 diagnostics() {
     echo "Hubuum server diagnostics:" >&2
@@ -159,10 +160,11 @@ container run -d \
     -e "HUBUUM_CLIENT_ALLOWLIST=*" \
     -e "HUBUUM_DATABASE_URL=${database_url}" \
     -e "HUBUUM_LOG_LEVEL=info" \
+    -e "HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF=fixture" \
+    -e "HUBUUM_RUNTIME_SETTINGS_KEY_FIXTURE=${runtime_settings_key}" \
     "${SERVER_IMAGE}" >/dev/null
 
-mapped_port="$(container port "${server_container}" 8080/tcp | awk -F: 'END {print $NF}')"
-if [[ -z "${mapped_port}" ]]; then
+if ! mapped_port="$(container port "${server_container}" 8080/tcp | awk -F: 'END {print $NF}')" || [[ -z "${mapped_port}" ]]; then
     diagnostics
     echo "Could not resolve the mapped Hubuum port." >&2
     exit 1
@@ -193,7 +195,7 @@ fi
 export HUBUUM_E2E_BASE_URL="${base_url}"
 export HUBUUM_E2E_ADMIN_PASSWORD="${admin_password}"
 
-echo "Running Python e2e tests against Hubuum v0.0.22 at ${base_url}"
+echo "Running Python e2e tests against ${SERVER_IMAGE} at ${base_url}"
 run_e2e_tests
 
 # Full restores only run against this wrapper's disposable stack. Caller-managed
@@ -204,6 +206,8 @@ container run -d \
     --network "${network_name}" \
     --entrypoint /usr/local/bin/hubuum-admin \
     -e "HUBUUM_DATABASE_URL=${database_url}" \
+    -e "HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF=fixture" \
+    -e "HUBUUM_RUNTIME_SETTINGS_KEY_FIXTURE=${runtime_settings_key}" \
     "${SERVER_IMAGE}" --restore-executor >/dev/null
 
 echo "Verifying repeated backups and full restores against the disposable stack..."

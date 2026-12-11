@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from hubuum_client import (
     APIError,
     AsyncClient,
     AsyncResponseStream,
+    AuthenticationInteractionError,
     Client,
     DecodeError,
     ObjectDataPatchOperation,
@@ -26,6 +28,7 @@ from hubuum_client._operations import (
     STREAMING_OPERATION_IDS,
     SUPPORTED_OPERATIONS,
 )
+from hubuum_client.api import models
 
 _PATH_PARAMETER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -42,9 +45,154 @@ def _async_client(handler: Callable[[httpx.Request], httpx.Response]) -> AsyncCl
     )
 
 
+async def _resolve(value: Any) -> Any:
+    return await value if inspect.isawaitable(value) else value
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("use_bearer", [False, True])
+async def test_optional_interaction_bearer_is_explicit(
+    asynchronous: bool, use_bearer: bool
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("authorization") == ("Bearer token" if use_bearer else None)
+        return httpx.Response(200, json={})
+
+    client = (_async_client if asynchronous else _client)(handler)
+    try:
+        await _resolve(
+            client.openapi.call(
+                "postApiV1AuthInteractions",
+                json={},
+                options=OpenAPIOptions(use_bearer=use_bearer),
+            )
+        )
+    finally:
+        await _resolve(client.close())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_optional_bearer_requires_an_authenticated_client(asynchronous: bool) -> None:
+    client = (AsyncClient if asynchronous else Client)(
+        "https://hubuum.test", transport=httpx.MockTransport(lambda request: pytest.fail("I/O"))
+    )
+    try:
+        with pytest.raises(AuthenticationInteractionError):
+            await _resolve(
+                client.openapi.call(
+                    "postApiV1AuthInteractions",
+                    json={},
+                    options=OpenAPIOptions(use_bearer=True),
+                )
+            )
+    finally:
+        await _resolve(client.close())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_bearer_override_is_restricted_to_optional_operations(asynchronous: bool) -> None:
+    client = (_async_client if asynchronous else _client)(lambda request: pytest.fail("I/O"))
+    try:
+        with pytest.raises(ValueError, match="only supported"):
+            await _resolve(
+                client.openapi.call("getApiV1Config", options=OpenAPIOptions(use_bearer=True))
+            )
+    finally:
+        await _resolve(client.close())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_interaction_secret_is_not_replaced_by_bearer(asynchronous: bool) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Hubuum-Interaction fixture-secret"
+        return httpx.Response(200, json={})
+
+    client = (_async_client if asynchronous else _client)(handler)
+    try:
+        await _resolve(
+            client.openapi.call(
+                "postApiV1AuthInteractionsByIdStatus",
+                json={"client_id": "test"},
+                options=OpenAPIOptions(
+                    path_params={"id": "interaction"},
+                    headers={"Authorization": "Hubuum-Interaction fixture-secret"},
+                ),
+            )
+        )
+    finally:
+        await _resolve(client.close())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("typed", [False, True])
+async def test_browser_form_cookie_and_redirect_are_preserved(
+    asynchronous: bool, typed: bool
+) -> None:
+    requests: list[httpx.Request] = []
+    cookies = ("interaction=active; Secure", "entry=; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert "authorization" not in request.headers
+        if request.method == "GET":
+            return httpx.Response(
+                200, text="entry", headers={"Set-Cookie": "browser=fixture; Path=/; Secure"}
+            )
+        assert request.headers.get_list("Origin") == ["https://hubuum.test"]
+        assert request.headers["cookie"] == "browser=fixture"
+        assert dict(httpx.QueryParams(request.content)) == {"csrf": "a+b", "user_code": "a b"}
+        return httpx.Response(
+            303, headers=[("Location", "/next"), *(("Set-Cookie", c) for c in cookies)]
+        )
+
+    client = (_async_client if asynchronous else _client)(handler)
+    try:
+        await _resolve(client.openapi.call("getApiV1AuthInteractionsBrowser"))
+        result = await _resolve(
+            client.api.auth.post_auth_interactions_browser(
+                body=models.CodeForm(csrf="a+b", user_code="a b")
+            )
+            if typed
+            else client.openapi.call_response(
+                "postApiV1AuthInteractionsBrowser", json={"csrf": "a+b", "user_code": "a b"}
+            )
+        )
+        assert result.status_code == 303
+        assert result.headers["location"] == "/next"
+        assert result.set_cookies == cookies
+        assert len(requests) == 2
+    finally:
+        await _resolve(client.close())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_browser_form_secrets_are_redacted_from_errors(asynchronous: bool) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text="csrf-secret password-secret")
+
+    client = (_async_client if asynchronous else _client)(handler)
+    try:
+
+        async def invoke() -> None:
+            await _resolve(
+                client.openapi.call(
+                    "postApiV1AuthInteractionsBrowserByIdCredentials",
+                    json={"csrf": "csrf-secret", "name": "alice", "password": "password-secret"},
+                    options=OpenAPIOptions(path_params={"id": "interaction"}),
+                )
+            )
+
+        with pytest.raises(APIError) as error:
+            await invoke()
+        assert "csrf-secret" not in str(error.value)
+        assert "password-secret" not in str(error.value)
+    finally:
+        await _resolve(client.close())
+
+
 def test_manifest_deliberately_covers_all_target_operations() -> None:
-    assert len(OPERATIONS) == 272
-    assert len(SUPPORTED_OPERATIONS) == 272
+    assert len(OPERATIONS) == 291
+    assert len(SUPPORTED_OPERATIONS) == 291
     assert OPERATIONS["getApiV1SearchStream"].path == "/api/v1/search/stream"
     assert (
         OPERATIONS[
@@ -280,7 +428,7 @@ async def test_async_openapi_call_and_stream_match_sync_behavior() -> None:
         return httpx.Response(200, json={"id": 9})
 
     async with _async_client(handler) as client:
-        assert len(client.openapi.operation_ids) == 272
+        assert len(client.openapi.operation_ids) == 291
         assert client.openapi.operation("getApiV1TasksByTaskId").method == "GET"
         result = await client.openapi.call(
             "getApiV1TasksByTaskId",
@@ -329,7 +477,7 @@ def test_openapi_binary_empty_and_operation_metadata() -> None:
     )
 
     with _client(lambda request: next(responses)) as client:
-        assert len(client.openapi.operation_ids) == 272
+        assert len(client.openapi.operation_ids) == 291
         assert client.openapi.operation("getApiV1Config").path == "/api/v1/config"
         assert client.openapi.call("getApiV1Config") == b"\x00\x01"
         assert client.openapi.call("getApiV1Config") is None

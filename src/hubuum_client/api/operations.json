@@ -15,6 +15,10 @@
     "method": "delete_runtime_settings_authorization",
     "service": "admin"
   },
+  "deleteApiV1AdminRuntimeSettingsByGroup": {
+    "method": "delete_runtime_settings_by_group",
+    "service": "admin"
+  },
   "deleteApiV1AdminRuntimeSettingsPagination": {
     "method": "delete_runtime_settings_pagination",
     "service": "admin"
@@ -174,6 +178,26 @@
   "getApiV1AdminRuntimeSettingsSchema": {
     "method": "get_runtime_settings_schema",
     "service": "admin"
+  },
+  "getApiV1AdminRuntimeSettingsSecurityCandidatesById": {
+    "method": "get_runtime_settings_security_candidates_by_id",
+    "service": "admin"
+  },
+  "getApiV1AuthCallbacksByProviderId": {
+    "method": "get_auth_callbacks_by_provider_id",
+    "service": "auth"
+  },
+  "getApiV1AuthInteractionsBrowser": {
+    "method": "get_auth_interactions_browser",
+    "service": "auth"
+  },
+  "getApiV1AuthInteractionsBrowserById": {
+    "method": "get_auth_interactions_browser_by_id",
+    "service": "auth"
+  },
+  "getApiV1AuthMethods": {
+    "method": "get_auth_methods",
+    "service": "auth"
   },
   "getApiV1AuthProviders": {
     "method": "get_auth_providers",
@@ -810,6 +834,58 @@
   "postApiV1AdminRuntimeSettingsAuthenticationPreflight": {
     "method": "post_runtime_settings_authentication_preflight",
     "service": "admin"
+  },
+  "postApiV1AdminRuntimeSettingsSecurityCandidates": {
+    "method": "post_runtime_settings_security_candidates",
+    "service": "admin"
+  },
+  "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate": {
+    "method": "post_runtime_settings_security_candidates_by_id_activate",
+    "service": "admin"
+  },
+  "postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap": {
+    "method": "post_runtime_settings_security_candidates_by_id_verify_ldap",
+    "service": "admin"
+  },
+  "postApiV1AuthInteractions": {
+    "method": "post_auth_interactions",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsBrowser": {
+    "method": "post_auth_interactions_browser",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsBrowserByIdCredentials": {
+    "method": "post_auth_interactions_browser_by_id_credentials",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsBrowserByIdDecision": {
+    "method": "post_auth_interactions_browser_by_id_decision",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsBrowserByIdProvider": {
+    "method": "post_auth_interactions_browser_by_id_provider",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsByIdCancel": {
+    "method": "post_auth_interactions_by_id_cancel",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsByIdComplete": {
+    "method": "post_auth_interactions_by_id_complete",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsByIdCredentials": {
+    "method": "post_auth_interactions_by_id_credentials",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsByIdIssuedSessionRevoke": {
+    "method": "post_auth_interactions_by_id_issued_session_revoke",
+    "service": "auth"
+  },
+  "postApiV1AuthInteractionsByIdStatus": {
+    "method": "post_auth_interactions_by_id_status",
+    "service": "auth"
   },
   "postApiV1AuthLogin": {
     "method": "post_auth_login",

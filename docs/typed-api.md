@@ -1,8 +1,8 @@
 # Complete typed API
 
-Client 0.0.15 provides `client.api` and `async_client.api` for all **272
-operations** in the pinned Hubuum v0.0.22 contract. Every operation has an explicit
-Python signature, request type, and response type. All **431 named schemas** are
+The unreleased development version provides `client.api` and `async_client.api`
+for all **291 operations** in the pinned Hubuum v0.0.25 contract. Every operation
+has an explicit Python signature, request type, and response type. All **485 named schemas** are
 available in `hubuum_client.api.models`, including discriminated variants, enums,
 scalar aliases, arbitrary JSON where the contract permits it, and nested results.
 The [operation table](typed-operations.md) maps every route to its typed method.
@@ -48,7 +48,21 @@ error mapping are shared with the existing client. Use `login_session()` to
 install a managed session: low-level `api.auth` operations return protocol models
 and do not install or rotate client session state themselves.
 
+Browser operations send form-encoded fields and do not automatically attach the
+client bearer or follow redirects. `APIResponse.headers` contains redirect
+locations and cookie headers; the HTTP client maintains server cookies.
+Interaction-secret operations require the caller's `Authorization:
+Hubuum-Interaction ...` header. Interaction creation sends no bearer by default;
+set `OpenAPIOptions(use_bearer=True)` for an authenticated approval flow.
+Prefer the higher-level [authentication workflows](authentication.md), which
+manage proof lifetimes and bound operations.
+
 ## Wire names, omission, and clearing
+
+Use `uuid.UUID` for UUID path parameters. Both clients validate these identifiers
+before sending the request. Omit optional non-nullable properties to use the
+server default. Such fields use Pydantic's omission sentinel when absent.
+Use `model_fields_set` to check whether a caller supplied a field.
 
 Models preserve the OpenAPI wire fields. Python keywords use an alias:
 `SearchHydrationRequest(class_=...)` sends `class`. Omitted properties stay

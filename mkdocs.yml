@@ -1,5 +1,5 @@
 site_name: Hubuum Client for Python
-site_description: Typed synchronous and asynchronous Python client for Hubuum server v0.0.22
+site_description: Typed synchronous and asynchronous Python client for Hubuum server v0.0.25
 site_url: https://hubuum.github.io/hubuum-client-python/
 repo_url: https://github.com/hubuum/hubuum-client-python
 repo_name: hubuum/hubuum-client-python
@@ -56,6 +56,7 @@ nav:
   - Overview: index.md
   - Atlas example inventory: example-dataset.md
   - Client setup: client.md
+  - External authentication: authentication.md
   - Credential approvals: credentials.md
   - Service accounts: service-accounts.md
   - Querying and pagination: querying.md

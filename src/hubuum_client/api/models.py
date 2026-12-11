@@ -6,10 +6,17 @@ from datetime import datetime
 from typing import Annotated, Literal, TypeAlias
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, JsonValue, SecretStr
+from pydantic import AnyUrl, ConfigDict, Field, JsonValue, SecretStr, UrlConstraints
 from typing_extensions import TypeAliasType
 
-from hubuum_client.models import APIModel
+from hubuum_client._missing import MISSING
+from hubuum_client.models import (
+    APIModel,
+    ApprovalProof,
+    InteractionProof,
+    OidcIssuer,
+    VerificationProof,
+)
 
 
 class AddOperation(APIModel):
@@ -25,6 +32,13 @@ class ApiErrorResponse(APIModel):
 
 class AuthProvidersResponse(APIModel):
     providers: list[str]
+
+
+class AuthorizationConnection(APIModel):
+    connect_timeout_ms: Annotated[int, Field(ge=0)]
+    request_timeout_ms: Annotated[int, Field(ge=0)]
+    trust_profile_id: str
+    url: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
 
 
 class BackupConfig(APIModel):
@@ -46,7 +60,7 @@ class BackupManifest(APIModel):
 
 class BackupRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
-    include_history: bool | None = None
+    include_history: bool | MISSING = MISSING
 
 
 class BackupState(APIModel):
@@ -85,6 +99,12 @@ class ClientAuthenticationConfig(APIModel):
 class ClientPaginationConfig(APIModel):
     default_page_limit: Annotated[int, Field(ge=1)]
     max_page_limit: Annotated[int, Field(ge=1)]
+
+
+class CodeForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: SecretStr
+    user_code: str
 
 
 class CollectionKey(APIModel):
@@ -133,6 +153,13 @@ class CredentialSourceResponse(APIModel):
     last_seen: datetime
 
 
+class CredentialsForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: SecretStr
+    name: str
+    password: SecretStr
+
+
 class DbStateResponse(APIModel):
     acquisition_wait_time_ms: Annotated[int, Field(ge=0)]
     acquisitions_direct: Annotated[int, Field(ge=0)]
@@ -153,6 +180,18 @@ class DbStateResponse(APIModel):
     max_connections: Annotated[int, Field(ge=0)]
     pending_acquisitions: Annotated[int, Field(ge=0)]
     total_connections: Annotated[int, Field(ge=0)]
+
+
+class DecisionForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: SecretStr
+    decision: Literal["approve", "deny"]
+
+
+class DelegatedBearerPolicy(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    allowed_client_ids: list[str]
+    audience: str
 
 
 TypesAdditionalProperty = TypeAliasType("TypesAdditionalProperty", Annotated[int, Field(ge=0)])
@@ -366,6 +405,28 @@ class ImportWriteConditionOverwrite(APIModel):
     mode: Literal["overwrite"]
 
 
+class InteractionClientRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+
+
+class InteractionCredentialsRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    password: Annotated[SecretStr, Field(max_length=4096, min_length=1)]
+
+
+class InteractionNextCredentials(APIModel):
+    kind: Literal["credentials"]
+
+
+class InteractionNextBrowser(APIModel):
+    kind: Literal["browser"]
+    user_code: str
+    verification_uri: str
+
+
 class LoginRateLimitConfigResponse(APIModel):
     backend: str
     backoff_base_seconds: Annotated[int, Field(ge=0)]
@@ -437,9 +498,9 @@ class NewCollectionWithAssignee(APIModel):
 
 
 class NewEventSink(APIModel):
-    config: JsonValue | None = None
+    config: JsonValue | MISSING = MISSING
     delivery_policy: EventDeliveryPolicy | None = None
-    enabled: bool | None = None
+    enabled: bool | MISSING = MISSING
     kind: Literal["webhook", "amqp", "valkey_stream", "email"]
     name: str
     secret_ref: str | None = None
@@ -454,7 +515,7 @@ class NewGroup(APIModel):
 class NewHubuumClass(APIModel):
     collection_id: int
     description: str
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     validate_schema: bool | None = None
 
@@ -501,7 +562,7 @@ class ObjectAggregateMeasureValue(APIModel):
     operation: Literal["sum", "average", "min", "max"]
     skipped_count: int
     state: Literal["value", "empty"]
-    value: JsonValue | None = None
+    value: JsonValue | MISSING = MISSING
     value_count: int
 
 
@@ -531,6 +592,7 @@ class PaginationConfig(APIModel):
 
 class PaginationPolicyValue(APIModel):
     default_page_limit: Annotated[int, Field(ge=1)]
+    max_page_limit: Annotated[int | None, Field(ge=1)] = None
 
 
 class PatchOperation1(AddOperation):
@@ -608,6 +670,57 @@ class ProbeResponse(APIModel):
 class ProvenancePrincipal(APIModel):
     name: str | None = None
     principal_id: Annotated[int, Field(ge=1)]
+
+
+class ProviderAdmissionExistingOnly(APIModel):
+    mode: Literal["existing_only"]
+
+
+class ProviderAdmissionProvisionWithoutGrants(APIModel):
+    mode: Literal["provision_without_grants"]
+
+
+class ProviderAdmissionSubjectAllowlist(APIModel):
+    mode: Literal["subject_allowlist"]
+    subjects: list[str]
+
+
+class ProviderCredentialInputKeep(APIModel):
+    action: Literal["keep"]
+
+
+class ProviderCredentialInputClear(APIModel):
+    action: Literal["clear"]
+
+
+class ProviderCredentialInputReference(APIModel):
+    action: Literal["reference"]
+    alias: str
+
+
+class ProviderCredentialInputReplace(APIModel):
+    action: Literal["replace"]
+    value: SecretStr
+
+
+class ProviderForm(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    csrf: SecretStr
+
+
+class ProviderMembershipLocalOnly(APIModel):
+    max_stale_seconds: Annotated[int, Field(ge=0)]
+    mode: Literal["local_only"]
+    refresh_interval_seconds: Annotated[int, Field(ge=0)]
+
+
+class ProviderMembershipProviderGroups(APIModel):
+    claim_pointer: str
+    claim_source: Literal["id_token", "userinfo", "profile"]
+    key_mode: Literal["full_path", "immutable_id"]
+    max_stale_seconds: Annotated[int, Field(ge=0)]
+    mode: Literal["provider_groups"]
+    refresh_interval_seconds: Annotated[int, Field(ge=0)]
 
 
 class QueryObservationCeilingsValue(APIModel):
@@ -697,7 +810,7 @@ class RemoteCallResult(APIModel):
     method: str
     rendered_url: str
     response_body_preview: str | None = None
-    response_headers: JsonValue | None = None
+    response_headers: JsonValue | MISSING = MISSING
     response_status: int | None = None
     subject_id: int
     subject_type: str
@@ -733,8 +846,8 @@ class RemoteInvocationSubjectObjectRelation(APIModel):
 
 
 class RemoteTargetInvokeRequest(APIModel):
-    body_override: JsonValue | None = None
-    parameters: JsonValue | None = None
+    body_override: JsonValue | MISSING = MISSING
+    parameters: JsonValue | MISSING = MISSING
     subject: (
         RemoteInvocationSubjectCollection
         | RemoteInvocationSubjectClass
@@ -790,19 +903,28 @@ class RetainedImportDetails(APIModel):
     permission_policy: Literal["abort", "continue"] | None = None
 
 
+class ReturnRegistration(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str
+    id: str
+    uri: str
+
+
 class RuntimeAuthenticationProviderRequestDeployment(APIModel):
     enabled: bool
     kind: Literal["ldap"]
     name: str
+    provider_id: UUID | None = None
     source: Literal["deployment"]
 
 
 class RuntimeAuthenticationProviderRequestRuntime(APIModel):
-    adopt_deployment: bool | None = None
+    adopt_deployment: bool | MISSING = MISSING
     configuration: dict[str, JsonValue]
     enabled: bool
     kind: Literal["ldap"]
     name: str
+    provider_id: UUID | None = None
     source: Literal["runtime"]
 
 
@@ -935,7 +1057,7 @@ class SchemaRepairReportRequest(APIModel):
 
 class SchemaStageRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     validate_schema: bool
 
 
@@ -963,6 +1085,78 @@ class SecretSourceConfig(APIModel):
 
 class SecretStatus(APIModel):
     configured: bool
+
+
+class SecurityCandidateActivated(APIModel):
+    changed: bool
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    revision: Annotated[int, Field(ge=1)]
+
+
+class SecurityCandidateCheck(APIModel):
+    kind: str
+    provider_id: UUID | None = None
+    reason: str
+    status: str
+
+
+class SecurityCandidateGroupPreview(APIModel):
+    key: str
+    name: str
+
+
+class SecurityCandidateLdapVerification(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr
+    provider_id: UUID
+    username: str
+
+
+class SecurityCandidateProvider(APIModel):
+    kind: str
+    name: str
+    provider_id: UUID
+
+
+class SecurityCandidateVerificationPreview(APIModel):
+    admitted: bool
+    candidate_id: UUID
+    groups: list[SecurityCandidateGroupPreview]
+    issued_session: bool
+    membership: Literal["local_only", "complete"]
+    provider_id: UUID
+    provisioned: bool
+    subject: str
+
+
+class SecurityConfigurationCapabilities(APIModel):
+    activatable_provider_kinds: list[str]
+    candidate_endpoint: str
+    candidate_lifetime_seconds: int
+    configurable_provider_kinds: list[str]
+    deployment_locked_providers: list[str]
+    ldap_verification_timeout_seconds: Annotated[int, Field(ge=0)]
+    private_targets_allowed: bool
+    replacement_credentials_available: bool
+    treetop_connect_timeout_ceiling_ms: Annotated[int, Field(ge=0)]
+    treetop_request_timeout_ceiling_ms: Annotated[int, Field(ge=0)]
+    trust_profiles: list[str]
 
 
 class ServiceAccountPointResponse(APIModel):
@@ -1289,7 +1483,7 @@ class UpdateCollectionParent(APIModel):
 
 
 class UpdateEventSink(APIModel):
-    config: JsonValue | None = None
+    config: JsonValue | MISSING = MISSING
     delivery_policy: EventDeliveryPolicy | None = None
     enabled: bool | None = None
     kind: Literal["webhook", "amqp", "valkey_stream", "email"] | None = None
@@ -1304,14 +1498,14 @@ class UpdateGroup(APIModel):
 class UpdateHubuumClass(APIModel):
     collection_id: int | None = None
     description: str | None = None
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str | None = None
     validate_schema: bool | None = None
 
 
 class UpdateHubuumObject(APIModel):
     collection_id: int | None = None
-    data: JsonValue | None = None
+    data: JsonValue | MISSING = MISSING
     description: str | None = None
     hubuum_class_id: int | None = None
     name: str | None = None
@@ -1319,7 +1513,7 @@ class UpdateHubuumObject(APIModel):
 
 class UpdateHubuumObjectRequest(APIModel):
     collection_id: int | None = None
-    data: JsonValue | None = None
+    data: JsonValue | MISSING = MISSING
     description: str | None = None
     hubuum_class_id: int | None = None
     name: str | None = None
@@ -1341,7 +1535,7 @@ class UpdateRemoteTarget(APIModel):
     collection_id: CollectionID | None = None
     description: str | None = None
     enabled: bool | None = None
-    headers_template: JsonValue | None = None
+    headers_template: JsonValue | MISSING = MISSING
     method: Literal["get", "post", "patch", "delete"] | None = None
     name: str | None = None
     timeout_ms: int | None = None
@@ -1386,6 +1580,20 @@ class UserResponse(APIModel):
     updated_at: datetime
 
 
+class AuthenticationMethod(APIModel):
+    browser_available: bool
+    fresh_authentication: bool
+    interaction: Literal["credentials", "browser"]
+    kind: Literal["local", "ldap", "oidc", "oauth"]
+    name: str
+    provider_id: str
+
+
+class AuthenticationMethods(APIModel):
+    interaction_version: Annotated[int, Field(ge=0)]
+    methods: list[AuthenticationMethod]
+
+
 class AuthenticationSettingsRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: Annotated[int, Field(ge=1)]
@@ -1408,6 +1616,12 @@ class BackupDocument(APIModel):
     manifest: BackupManifest
     source_version: str
     state: BackupState
+
+
+class BrowserSettings(APIModel):
+    allow_loopback_http: bool
+    origin: str | None = None
+    return_targets: list[ReturnRegistration]
 
 
 class ClassKey(APIModel):
@@ -1496,8 +1710,8 @@ class ComputedFieldDefinitionPatch(APIModel):
 
 class ComputedFieldDefinitionRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
-    description: str | None = None
-    enabled: bool | None = None
+    description: str | MISSING = MISSING
+    enabled: bool | MISSING = MISSING
     key: str
     label: str
     operation: dict[str, JsonValue]
@@ -1558,14 +1772,38 @@ class CredentialApprovalRecord(APIModel):
     invalidated_at: datetime | None = None
     operation: str
     restore_job_id: RestoreJobID | None = None
+    security_candidate_id: UUID | None = None
     target_id: PrincipalID | None = None
     token_id: Annotated[int, Field(ge=1)]
 
 
 class CredentialApprovalResponse(APIModel):
-    approval: SecretStr
+    approval: ApprovalProof
     record: CredentialApprovalRecord
     token_expires_at: datetime | None = None
+
+
+class CredentialOperationActivateSecurityCandidate(APIModel):
+    candidate_id: UUID
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    kind: Literal["activate_security_candidate"]
 
 
 class CredentialOperationConfirmRestore(APIModel):
@@ -1665,18 +1903,18 @@ class EventSubject(APIModel):
 
 
 class EventSubscriptionFilter(APIModel):
-    actor_kinds: list[str] | None = None
-    actor_user_ids: list[PrincipalID] | None = None
-    collection_ids: list[CollectionID] | None = None
-    correlation_ids: list[str] | None = None
-    entity_ids: list[EventEntityId] | None = None
-    entity_names: list[str] | None = None
-    initiator_user_ids: list[PrincipalID] | None = None
-    related_collection_ids: list[CollectionID] | None = None
-    request_ids: list[UUID] | None = None
-    subject_identity_scopes: list[str] | None = None
+    actor_kinds: list[str] | MISSING = MISSING
+    actor_user_ids: list[PrincipalID] | MISSING = MISSING
+    collection_ids: list[CollectionID] | MISSING = MISSING
+    correlation_ids: list[str] | MISSING = MISSING
+    entity_ids: list[EventEntityId] | MISSING = MISSING
+    entity_names: list[str] | MISSING = MISSING
+    initiator_user_ids: list[PrincipalID] | MISSING = MISSING
+    related_collection_ids: list[CollectionID] | MISSING = MISSING
+    request_ids: list[UUID] | MISSING = MISSING
+    subject_identity_scopes: list[str] | MISSING = MISSING
     subject_is_admin: bool | None = None
-    subject_principal_ids: list[PrincipalID] | None = None
+    subject_principal_ids: list[PrincipalID] | MISSING = MISSING
     task_kinds: (
         list[
             Literal[
@@ -1689,8 +1927,8 @@ class EventSubscriptionFilter(APIModel):
                 "schema_profiling",
             ]
         ]
-        | None
-    ) = None
+        | MISSING
+    ) = MISSING
 
 
 class EventWorkerHealth(APIModel):
@@ -1730,18 +1968,18 @@ class ExportTemplateHistory(APIModel):
     collection_id: int
     content_type: str
     created_at: datetime
-    default_limits: JsonValue | None = None
+    default_limits: JsonValue | MISSING = MISSING
     default_missing_data_policy: str | None = None
     default_query: str | None = None
     description: str
     history_id: int
     id: int
-    include: JsonValue | None = None
+    include: JsonValue | MISSING = MISSING
     initiator_user_id: int | None = None
     kind: str
     name: str
     op: str
-    relation_context: JsonValue | None = None
+    relation_context: JsonValue | MISSING = MISSING
     revision: Annotated[int, Field(ge=1)]
     scope_kind: str | None = None
     task_id: int | None = None
@@ -1942,7 +2180,7 @@ class HubuumClass(APIModel):
     created_at: datetime
     description: str
     id: int
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     revision: Annotated[int, Field(ge=1)]
     updated_at: datetime
@@ -1954,7 +2192,7 @@ class HubuumClassExpanded(APIModel):
     created_at: datetime
     description: str
     id: int
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     revision: Annotated[int, Field(ge=1)]
     updated_at: datetime
@@ -1970,7 +2208,7 @@ class HubuumClassHistory(APIModel):
     history_id: int
     id: int
     initiator_user_id: int | None = None
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     op: str
     revision: Annotated[int, Field(ge=1)]
@@ -2001,7 +2239,7 @@ class HubuumClassWithPath(APIModel):
     created_at: datetime
     description: str
     id: int
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     path: list[int]
     revision: Annotated[int, Field(ge=1)]
@@ -2118,7 +2356,7 @@ class ImportTaskDetails(APIModel):
 class ImportTaskResultResponse(APIModel):
     action: str
     created_at: datetime
-    details: JsonValue | None = None
+    details: JsonValue | MISSING = MISSING
     entity_kind: str
     error: str | None = None
     id: int
@@ -2132,6 +2370,23 @@ class ImportTaskResultResponse(APIModel):
 class ImportWriteConditionIfRevision(APIModel):
     expected_revision: Annotated[int, Field(ge=1)]
     mode: Literal["if_revision"]
+
+
+class InteractionBegun(APIModel):
+    expires_at: datetime
+    id: UUID
+    interaction_version: Annotated[int, Field(ge=0)]
+    interval_seconds: Annotated[int, Field(ge=0)]
+    next: InteractionNextCredentials | InteractionNextBrowser
+    redemption_secret: InteractionProof
+
+
+class InteractionStatus(APIModel):
+    approval_id: int | None = None
+    expires_at: datetime
+    id: UUID
+    session_id: UUID | None = None
+    state: Literal["pending", "ready", "denied", "expired", "cancelled", "consumed", "failed"]
 
 
 class LoginRateLimitConfig(APIModel):
@@ -2163,12 +2418,12 @@ class MembershipPrincipalResponse(APIModel):
 
 class NewEventSubscription(APIModel):
     actions: list[str]
-    description: str | None = None
-    enabled: bool | None = None
+    description: str | MISSING = MISSING
+    enabled: bool | MISSING = MISSING
     entity_types: list[str]
-    filter: EventSubscriptionFilter | None = None
+    filter: EventSubscriptionFilter | MISSING = MISSING
     name: str
-    routing: JsonValue | None = None
+    routing: JsonValue | MISSING = MISSING
     sink_id: Annotated[int, Field(ge=1)]
 
 
@@ -2202,17 +2457,17 @@ class NewRemoteTarget(APIModel):
         | RemoteAuthConfigBearerSecret
         | RemoteAuthConfigBasicSecret
         | RemoteAuthConfigApiKeySecret
-        | None
-    ) = None
+        | MISSING
+    ) = MISSING
     body_template: str | None = None
     class_id: HubuumClassID | None = None
     collection_id: Annotated[int, Field(ge=1)]
     description: str
-    enabled: bool | None = None
-    headers_template: JsonValue | None = None
+    enabled: bool | MISSING = MISSING
+    headers_template: JsonValue | MISSING = MISSING
     method: Literal["get", "post", "patch", "delete"]
     name: str
-    timeout_ms: int | None = None
+    timeout_ms: int | MISSING = MISSING
     url_template: str
 
 
@@ -2224,15 +2479,35 @@ class NewTokenRequest(APIModel):
     scope: TokenScopeDetails | None = None
 
 
+class OAuthProviderDefinition(APIModel):
+    admission: (
+        ProviderAdmissionExistingOnly
+        | ProviderAdmissionProvisionWithoutGrants
+        | ProviderAdmissionSubjectAllowlist
+    )
+    authorization_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    client_authentication: Literal["client_secret_basic", "client_secret_post"]
+    client_id: str
+    membership: ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
+    name_pointer: str
+    profile: Literal["github", "json_user"]
+    profile_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+    profile_headers: dict[str, str] | MISSING = MISSING
+    scopes: list[str]
+    subject_pointer: str
+    subject_type: Literal["string", "integer"]
+    token_endpoint: Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+
+
 class ObjectAggregateDimensionValue(APIModel):
     field: str
     state: Literal["value", "null", "missing", "unavailable"]
-    value: JsonValue | None = None
+    value: JsonValue | MISSING = MISSING
 
 
 class ObjectAggregateRow(APIModel):
     dimensions: list[ObjectAggregateDimensionValue]
-    measures: list[ObjectAggregateMeasureValue] | None = None
+    measures: list[ObjectAggregateMeasureValue] | MISSING = MISSING
     object_count: int
 
 
@@ -2254,10 +2529,30 @@ class ObjectKey(APIModel):
     name: str
 
 
+class OidcProviderDefinition(APIModel):
+    admission: (
+        ProviderAdmissionExistingOnly
+        | ProviderAdmissionProvisionWithoutGrants
+        | ProviderAdmissionSubjectAllowlist
+    )
+    client_authentication: Literal["client_secret_basic", "client_secret_post"]
+    client_id: str
+    delegated_bearer: DelegatedBearerPolicy | None = None
+    issuer: OidcIssuer
+    membership: ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
+    retain_refresh_tokens: bool | MISSING = MISSING
+    scopes: list[str]
+    signing_algorithms: Annotated[
+        list[Literal["RS256", "ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]],
+        Field(max_length=5, min_length=1),
+    ]
+
+
 class PaginationSettingsRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     default_page_limit: Annotated[int, Field(ge=1, le=4294967295)]
     expected_revision: Annotated[int, Field(ge=1)]
+    max_page_limit: Annotated[int | None, Field(ge=1)] = None
 
 
 class PatchOperation2(RemoveOperation):
@@ -2525,9 +2820,13 @@ class RetainedExportDetails(APIModel):
 
 class RuntimeAuthenticationProviderStatus(APIModel):
     available: bool
+    credential_configured: bool
     definition_mutable: bool
     enabled: bool
+    kind: str
     name: str
+    provider_id: UUID | None = None
+    runtime_definition: dict[str, JsonValue] | None = None
     source: Literal["deployment", "runtime"]
 
 
@@ -2536,7 +2835,23 @@ class RuntimeSettingsChangeResponse(APIModel):
     changed_at: datetime
     correlation_id: str | None = None
     current: RuntimeSettingsValueResponse
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     previous: RuntimeSettingsValueResponse
     request_id: UUID | None = None
     revision: Annotated[int, Field(ge=1)]
@@ -2544,12 +2859,28 @@ class RuntimeSettingsChangeResponse(APIModel):
 
 class RuntimeSettingsDescriptor(APIModel):
     description: str
-    key: Literal["authentication", "authorization", "query_observations", "pagination"]
+    key: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     patch_supported: bool
     read_only_reason: str | None = None
     requires_local_admin: bool
     schema_: Annotated[dict[str, JsonValue], Field(alias="schema")]
-    takes_effect: Literal["next_request", "next_query"]
+    takes_effect: Literal["next_request", "next_query", "next_operation", "on_reconciliation"]
     title: str
 
 
@@ -2565,7 +2896,7 @@ class RuntimeSettingsOwnership(APIModel):
     restart_required: bool
     revision: ResourceRevision | None = None
     source: Literal["deployment", "runtime"]
-    takes_effect: Literal["next_request", "next_query"]
+    takes_effect: Literal["next_request", "next_query", "next_operation", "on_reconciliation"]
 
 
 class SchemaActivationRequest(APIModel):
@@ -2585,12 +2916,12 @@ class SchemaProfileReport(APIModel):
     effective_sample_limit: Annotated[int, Field(ge=0)]
     findings: list[JsonValue]
     options: SchemaProfileRequest
-    profile: JsonValue | None = None
-    replay: JsonValue | None = None
+    profile: JsonValue | MISSING = MISSING
+    replay: JsonValue | MISSING = MISSING
     sample_valid: bool | None = None
     sampled: bool
     sampled_objects: Annotated[int, Field(ge=0)]
-    schema_: Annotated[JsonValue | None, Field(alias="schema")] = None
+    schema_: Annotated[JsonValue | MISSING, Field(alias="schema")] = MISSING
     status: Literal["candidate", "blocked", "insufficient"]
     truncation: (
         Literal[
@@ -2617,7 +2948,7 @@ class SchemaRevisionResponse(APIModel):
     class_id: Annotated[int, Field(ge=1)]
     created_at: datetime
     created_by: int | None = None
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     revision: Annotated[int, Field(ge=1)]
     status: Literal["staged", "active", "retired", "abandoned"]
     validate_schema: bool
@@ -2651,6 +2982,48 @@ class SearchHydrationResponse(APIModel):
     target_class_id: int
     truncated: bool
     version: Annotated[int, Field(ge=0)]
+
+
+class SecurityCandidateActivationRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: Annotated[int, Field(ge=1)]
+    verification_receipt: VerificationProof
+
+
+class SecurityCandidateReport(APIModel):
+    base_revision: Annotated[int, Field(ge=1)]
+    checks: list[SecurityCandidateCheck]
+    expires_at: datetime
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
+    id: UUID
+    providers: list[SecurityCandidateProvider]
+    state: str
+    verification_receipt: SecurityVerificationReceipt | None = None
+
+
+class SecurityCandidateRequestAuthorization(APIModel):
+    backend: Literal["local", "treetop"]
+    connection: AuthorizationConnection | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal["authorization"]
+    release_ownership: bool | MISSING = MISSING
+    source: Literal["deployment", "runtime"]
 
 
 class ServerConfig(APIModel):
@@ -2744,7 +3117,7 @@ class StructuredSearchFieldPredicate(APIModel):
         "is_null",
     ]
     path: Annotated[str | None, Field(min_length=1)] = None
-    value: JsonValue | None = None
+    value: JsonValue | MISSING = MISSING
 
 
 class StructuredSearchResultCollection(APIModel):
@@ -2774,7 +3147,7 @@ class StructuredSearchResultGroup(APIModel):
 
 class StructuredSearchSort(APIModel):
     model_config = ConfigDict(extra="forbid")
-    direction: Literal["asc", "desc"] | None = None
+    direction: Literal["asc", "desc"] | MISSING = MISSING
     field: Literal[
         "id",
         "name",
@@ -2815,7 +3188,7 @@ class SystemEventSubscription(APIModel):
     description: str
     enabled: bool
     entity_types: list[str]
-    filter: EventSubscriptionFilter | None = None
+    filter: EventSubscriptionFilter | MISSING = MISSING
     id: int
     name: str
     revision: Annotated[int, Field(ge=1)]
@@ -2862,7 +3235,7 @@ class UpdateEventSubscription(APIModel):
     entity_types: list[str] | None = None
     filter: EventSubscriptionFilter | None = None
     name: str | None = None
-    routing: JsonValue | None = None
+    routing: JsonValue | MISSING = MISSING
     sink_id: EventSinkID | None = None
 
 
@@ -2870,6 +3243,7 @@ class AuthenticationConfig(APIModel):
     active_token_hash_key_id: str
     admin_groupname: str
     admin_identity_scope: str | None = None
+    browser: BrowserSettings
     credential_activity_enabled: bool
     credential_activity_retention_days: int
     credential_activity_source_cap: Annotated[int, Field(ge=0)]
@@ -2901,6 +3275,7 @@ class AuthorizationSettingsReport(RuntimeSettingsOwnership):
     deployment_backend: str
     effective_backend: str
     runtime_backend: str | None = None
+    runtime_connection: AuthorizationConnection | None = None
 
 
 class BackupTaskDetails(APIModel):
@@ -2911,6 +3286,35 @@ class BackupTaskDetails(APIModel):
     output_url: str
     retained: RetainedBackupDetails | None = None
     sha256: str | None = None
+
+
+class BrowserProviderConfiguration1(OidcProviderDefinition):
+    credential: (
+        ProviderCredentialInputKeep
+        | ProviderCredentialInputClear
+        | ProviderCredentialInputReference
+        | ProviderCredentialInputReplace
+    )
+
+
+class BrowserProviderConfiguration2(OAuthProviderDefinition):
+    credential: (
+        ProviderCredentialInputKeep
+        | ProviderCredentialInputClear
+        | ProviderCredentialInputReference
+        | ProviderCredentialInputReplace
+    )
+
+
+class BrowserProviderRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    adopt_deployment: bool | MISSING = MISSING
+    configuration: BrowserProviderConfiguration1 | BrowserProviderConfiguration2 | None = None
+    enabled: bool
+    kind: Literal["oidc", "oauth"]
+    name: str
+    provider_id: UUID | None = None
+    source: Literal["deployment", "runtime"]
 
 
 class ClassFieldInventory(APIModel):
@@ -2976,7 +3380,7 @@ class EventSubscription(APIModel):
     description: str
     enabled: bool
     entity_types: list[str]
-    filter: EventSubscriptionFilter | None = None
+    filter: EventSubscriptionFilter | MISSING = MISSING
     id: int
     name: str
     revision: Annotated[int, Field(ge=1)]
@@ -3094,7 +3498,7 @@ class ImportClassInput(APIModel):
         | None
     ) = None
     description: str
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     ref: str | None = None
     schema_activation: ImportSchemaActivation | None = None
@@ -3196,7 +3600,7 @@ class ImportComputedFieldInput(APIModel):
         | ImportWriteConditionIfRevision
         | None
     ) = None
-    description: str | None = None
+    description: str | MISSING = MISSING
     enabled: bool
     key: str
     label: str
@@ -3216,7 +3620,7 @@ class ImportEventSinkInput(APIModel):
         | ImportWriteConditionIfRevision
         | None
     ) = None
-    config: JsonValue | None = None
+    config: JsonValue | MISSING = MISSING
     delivery_policy: EventDeliveryPolicy | None = None
     enabled: bool
     kind: Literal["webhook", "amqp", "valkey_stream", "email"]
@@ -3239,10 +3643,10 @@ class ImportEventSubscriptionInput(APIModel):
     description: str
     enabled: bool
     entity_types: list[str]
-    filter: JsonValue | None = None
+    filter: JsonValue | MISSING = MISSING
     name: str
     ref: str | None = None
-    routing: JsonValue | None = None
+    routing: JsonValue | MISSING = MISSING
     sink_key: EventSinkKey | None = None
     sink_ref: str | None = None
     timestamps: RestoreTimestamps | None = None
@@ -3315,7 +3719,7 @@ class ImportGroupMembershipInput(APIModel):
     principal_key: PrincipalKey | None = None
     principal_ref: str | None = None
     ref: str | None = None
-    sources: list[ImportMembershipSourceInput] | None = None
+    sources: list[ImportMembershipSourceInput] | MISSING = MISSING
     timestamps: RestoreTimestamps | None = None
 
 
@@ -3378,7 +3782,7 @@ class ImportPrincipalInput1(APIModel):
     name: str
     provider_managed: bool
     ref: str | None = None
-    settings: JsonValue | None = None
+    settings: JsonValue | MISSING = MISSING
     timestamps: RestoreTimestamps | None = None
 
 
@@ -3399,8 +3803,8 @@ class ImportRemoteTargetInput(APIModel):
         | RemoteAuthConfigBearerSecret
         | RemoteAuthConfigBasicSecret
         | RemoteAuthConfigApiKeySecret
-        | None
-    ) = None
+        | MISSING
+    ) = MISSING
     body_template: str | None = None
     class_key: ClassKey | None = None
     class_ref: str | None = None
@@ -3414,7 +3818,7 @@ class ImportRemoteTargetInput(APIModel):
     ) = None
     description: str
     enabled: bool
-    headers_template: JsonValue | None = None
+    headers_template: JsonValue | MISSING = MISSING
     method: Literal["get", "post", "patch", "delete"]
     name: str
     ref: str | None = None
@@ -3463,8 +3867,8 @@ class ObjectSchemaEvidence(APIModel):
 
 class PaginationSettingsReport(RuntimeSettingsOwnership):
     constrained_by_ceiling: bool
-    deployment: PaginationPolicyValue
-    effective: PaginationPolicyValue
+    deployment: ClientPaginationConfig
+    effective: ClientPaginationConfig
     max_page_limit: Annotated[int, Field(ge=0)]
     runtime: PaginationPolicyValue | None = None
 
@@ -3494,7 +3898,7 @@ class QueryPatternObservation(APIModel):
 
 class QueryUsageAnalysisRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
-    proposed: Annotated[list[QueryUsagePatternSchema] | None, Field(max_length=32)] = None
+    proposed: Annotated[list[QueryUsagePatternSchema] | MISSING, Field(max_length=32)] = MISSING
 
 
 class QueryUsageAssessment(APIModel):
@@ -3518,16 +3922,40 @@ class QueryUsageSuggestion(APIModel):
     rationale: str
 
 
+class RuntimePolicyReport(RuntimeSettingsOwnership):
+    constrained_by_ceiling: bool
+    deployment: dict[str, JsonValue]
+    effective: dict[str, JsonValue]
+    runtime: dict[str, JsonValue] | None = None
+
+
 class RuntimeSettingsCatalogue(APIModel):
     groups: list[RuntimeSettingsDescriptor]
     schema_version: Annotated[int, Field(ge=0)]
+    security: SecurityConfigurationCapabilities
 
 
 class RuntimeSettingsGroupState(RuntimeSettingsOwnership):
     constrained_by_ceiling: bool
     deployment: dict[str, JsonValue] | None = None
     effective: dict[str, JsonValue]
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     replica: RuntimeSettingsReplicaStatus
     runtime: dict[str, JsonValue] | None = None
 
@@ -3536,6 +3964,7 @@ class RuntimeSettingsReport(APIModel):
     authentication: AuthenticationSettingsReport
     authorization: AuthorizationSettingsReport
     pagination: PaginationSettingsReport
+    policies: dict[str, RuntimePolicyReport]
     query_observations: QueryObservationSettingsReport
     replica: RuntimeSettingsReplicaStatus
 
@@ -3544,7 +3973,23 @@ class RuntimeSettingsUpdateResponse(APIModel):
     applied_by_responding_replica: bool
     changed: bool
     committed_revision: Annotated[int, Field(ge=1)]
-    group: Literal["authentication", "authorization", "query_observations", "pagination"]
+    group: Literal[
+        "authentication",
+        "authorization",
+        "query_observations",
+        "pagination",
+        "observability",
+        "network",
+        "query_limits",
+        "tasks",
+        "remote_calls",
+        "tokens",
+        "login_rate_limit",
+        "events",
+        "exports",
+        "backups",
+        "restores",
+    ]
     settings: RuntimeSettingsReport
 
 
@@ -3570,7 +4015,7 @@ class SchemaImpactResponse(APIModel):
     baseline: SchemaReference
     counts: SchemaImpactCounts
     failures: list[SchemaFailureGroup]
-    findings: list[SchemaImpactFindingResponse] | None = None
+    findings: list[SchemaImpactFindingResponse] | MISSING = MISSING
     ungrouped_failures: Annotated[int, Field(ge=0)]
 
 
@@ -3599,11 +4044,33 @@ class SchemaWorkResponse(APIModel):
     valid: Annotated[int, Field(ge=0)]
 
 
+class SecurityCandidateLdapVerificationResponse(APIModel):
+    candidate: SecurityCandidateReport
+    verification: SecurityCandidateVerificationPreview
+
+
+class SecurityCandidateRequestAuthentication(APIModel):
+    admin_password: SecretStr | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+    group: Literal["authentication"]
+    providers: (
+        list[
+            BrowserProviderRequest
+            | RuntimeAuthenticationProviderRequestDeployment
+            | RuntimeAuthenticationProviderRequestRuntime
+        ]
+        | MISSING
+    ) = MISSING
+    release_ownership: bool | MISSING = MISSING
+
+
 class StructuredRelatedPredicate(APIModel):
     model_config = ConfigDict(extra="forbid")
     class_: Annotated[StructuredClassSelectorId | StructuredClassSelectorName, Field(alias="class")]
-    depth: Annotated[int | None, Field(ge=1, le=10)] = None
-    filters: Annotated[list[StructuredSearchFieldPredicate] | None, Field(max_length=16)] = None
+    depth: Annotated[int | MISSING, Field(ge=1, le=10)] = MISSING
+    filters: Annotated[list[StructuredSearchFieldPredicate] | MISSING, Field(max_length=16)] = (
+        MISSING
+    )
 
 
 class StructuredSearchExpressionField(APIModel):
@@ -3629,7 +4096,7 @@ class TaskDetails(APIModel):
 
 class TaskEventResponse(APIModel):
     created_at: datetime
-    data: JsonValue | None = None
+    data: JsonValue | MISSING = MISSING
     event_type: str
     id: int
     message: str
@@ -3711,9 +4178,9 @@ class EventResponse(APIModel):
     action: str
     actor_kind: str
     actor_user_id: int | None = None
-    after: JsonValue | None = None
+    after: JsonValue | MISSING = MISSING
     after_revision: ResourceRevision | None = None
-    before: JsonValue | None = None
+    before: JsonValue | MISSING = MISSING
     before_revision: ResourceRevision | None = None
     collection_id: int | None = None
     correlation_id: str | None = None
@@ -3763,18 +4230,18 @@ class HistoryResponseExportTemplateHistory(APIModel):
     collection_id: int
     content_type: str
     created_at: datetime
-    default_limits: JsonValue | None = None
+    default_limits: JsonValue | MISSING = MISSING
     default_missing_data_policy: str | None = None
     default_query: str | None = None
     description: str
     history_id: int
     id: int
-    include: JsonValue | None = None
+    include: JsonValue | MISSING = MISSING
     initiator_user_id: int | None = None
     kind: str
     name: str
     op: str
-    relation_context: JsonValue | None = None
+    relation_context: JsonValue | MISSING = MISSING
     revision: Annotated[int, Field(ge=1)]
     scope_kind: str | None = None
     task_id: int | None = None
@@ -3845,7 +4312,7 @@ class HistoryResponseHubuumClassHistory(APIModel):
     history_id: int
     id: int
     initiator_user_id: int | None = None
-    json_schema: JsonValue | None = None
+    json_schema: JsonValue | MISSING = MISSING
     name: str
     op: str
     revision: Annotated[int, Field(ge=1)]
@@ -3910,21 +4377,21 @@ class HistoryResponseRemoteTargetHistory(APIModel):
 
 
 class ImportGraph(APIModel):
-    class_relations: list[ImportClassRelationInput] | None = None
-    classes: list[ImportClassInput] | None = None
-    collection_permissions: list[ImportCollectionPermissionInput] | None = None
-    collections: list[ImportCollectionInput] | None = None
-    computed_fields: list[ImportComputedFieldInput] | None = None
-    event_sinks: list[ImportEventSinkInput] | None = None
-    event_subscriptions: list[ImportEventSubscriptionInput] | None = None
-    export_templates: list[ImportExportTemplateInput] | None = None
-    group_memberships: list[ImportGroupMembershipInput] | None = None
-    groups: list[ImportGroupInput] | None = None
-    identity_scopes: list[ImportIdentityScopeInput] | None = None
-    object_relations: list[ImportObjectRelationInput] | None = None
-    objects: list[ImportObjectInput] | None = None
-    principals: list[ImportPrincipalInput2 | ImportPrincipalInput3] | None = None
-    remote_targets: list[ImportRemoteTargetInput] | None = None
+    class_relations: list[ImportClassRelationInput] | MISSING = MISSING
+    classes: list[ImportClassInput] | MISSING = MISSING
+    collection_permissions: list[ImportCollectionPermissionInput] | MISSING = MISSING
+    collections: list[ImportCollectionInput] | MISSING = MISSING
+    computed_fields: list[ImportComputedFieldInput] | MISSING = MISSING
+    event_sinks: list[ImportEventSinkInput] | MISSING = MISSING
+    event_subscriptions: list[ImportEventSubscriptionInput] | MISSING = MISSING
+    export_templates: list[ImportExportTemplateInput] | MISSING = MISSING
+    group_memberships: list[ImportGroupMembershipInput] | MISSING = MISSING
+    groups: list[ImportGroupInput] | MISSING = MISSING
+    identity_scopes: list[ImportIdentityScopeInput] | MISSING = MISSING
+    object_relations: list[ImportObjectRelationInput] | MISSING = MISSING
+    objects: list[ImportObjectInput] | MISSING = MISSING
+    principals: list[ImportPrincipalInput2 | ImportPrincipalInput3] | MISSING = MISSING
+    remote_targets: list[ImportRemoteTargetInput] | MISSING = MISSING
 
 
 class ImportRequest(APIModel):
@@ -4008,6 +4475,30 @@ class HistoricalRelationships(APIModel):
     relations: list[HistoryResponseHistoricalRelation2 | HistoryResponseHistoricalRelation3]
 
 
+class InteractionBeginRequest(APIModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_id: UUID | None = None
+    client_id: Annotated[str, Field(pattern="^[A-Za-z0-9_.:-]{1,128}$")]
+    delivery: Literal["poll", "bff"]
+    interaction_mode: Literal["credentials", "browser"] | MISSING = MISSING
+    operation: (
+        CredentialOperationActivateSecurityCandidate
+        | CredentialOperationImportCredentials
+        | CredentialOperationConfirmRestore
+        | CredentialOperationCreateToken
+        | CredentialOperationRenewToken
+        | CredentialOperationCreateUser
+        | CredentialOperationUpdateUser
+        | None
+    ) = None
+    provider_id: Annotated[
+        str, Field(pattern="^(local|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
+    ]
+    purpose: Literal["login", "credential_approval", "provider_verification"]
+    return_nonce: str | None = None
+    return_target_id: str | None = None
+
+
 class StructuredSearchResponse(APIModel):
     kind: Literal[
         "collection", "class", "object", "audit_event", "user", "group", "service_account"
@@ -4029,7 +4520,8 @@ class StructuredSearchResponse(APIModel):
 class CredentialApprovalRequest(APIModel):
     model_config = ConfigDict(extra="forbid")
     operation: (
-        CredentialOperationImportCredentials
+        CredentialOperationActivateSecurityCandidate
+        | CredentialOperationImportCredentials
         | CredentialOperationConfirmRestore
         | CredentialOperationCreateToken
         | CredentialOperationRenewToken
@@ -4089,9 +4581,9 @@ class StructuredSearchRequest(APIModel):
         | StructuredSearchExpressionRelated
         | None
     ) = None
-    include_total: bool | None = None
+    include_total: bool | MISSING = MISSING
     limit: Annotated[int | None, Field(ge=1)] = None
-    sort: Annotated[list[StructuredSearchSort] | None, Field(max_length=8)] = None
+    sort: Annotated[list[StructuredSearchSort] | MISSING, Field(max_length=8)] = MISSING
     target: (
         StructuredSearchTargetCollection
         | StructuredSearchTargetClass
@@ -4104,18 +4596,26 @@ class StructuredSearchRequest(APIModel):
     version: Annotated[int, Field(ge=1, le=1)]
 
 
+AuthenticationEndpoint: TypeAlias = Annotated[AnyUrl, UrlConstraints(max_length=2048)]
+AuthenticationPurpose: TypeAlias = Literal["login", "credential_approval", "provider_verification"]
+BrowserProviderConfiguration: TypeAlias = (
+    BrowserProviderConfiguration1 | BrowserProviderConfiguration2
+)
+BrowserProviderKind: TypeAlias = Literal["oidc", "oauth"]
 CollectionID: TypeAlias = Annotated[int, Field(ge=1)]
 ComplianceStatus: TypeAlias = Literal["valid", "invalid", "pending", "not_required"]
 ComputedResultType: TypeAlias = Literal["string", "number", "integer", "boolean", "object", "array"]
-CredentialApprovalSecret: TypeAlias = SecretStr
+CredentialApprovalSecret: TypeAlias = ApprovalProof
 CredentialOperation: TypeAlias = (
-    CredentialOperationImportCredentials
+    CredentialOperationActivateSecurityCandidate
+    | CredentialOperationImportCredentials
     | CredentialOperationConfirmRestore
     | CredentialOperationCreateToken
     | CredentialOperationRenewToken
     | CredentialOperationCreateUser
     | CredentialOperationUpdateUser
 )
+Decision: TypeAlias = Literal["approve", "deny"]
 EventDeliveryPurpose: TypeAlias = Literal["event", "test"]
 EventDeliveryStatus: TypeAlias = Literal["pending", "in_flight", "succeeded", "failed", "dead"]
 EventEntityId: TypeAlias = Annotated[int, Field(ge=1)]
@@ -4205,6 +4705,19 @@ ImportPrincipalSubtype: TypeAlias = (
 ImportWriteCondition: TypeAlias = (
     ImportWriteConditionCreateOnly | ImportWriteConditionOverwrite | ImportWriteConditionIfRevision
 )
+InteractionCompleted: TypeAlias = (
+    SessionResponse | CredentialApprovalResponse | SecurityCandidateLdapVerificationResponse
+)
+InteractionDelivery: TypeAlias = Literal["poll", "bff"]
+InteractionNext: TypeAlias = InteractionNextCredentials | InteractionNextBrowser
+InteractionSecret: TypeAlias = InteractionProof
+InteractionStatusState: TypeAlias = Literal[
+    "pending", "ready", "denied", "expired", "cancelled", "consumed", "failed"
+]
+MembershipClaimSource: TypeAlias = Literal["id_token", "userinfo", "profile"]
+MembershipKeyMode: TypeAlias = Literal["full_path", "immutable_id"]
+OAuthProfile: TypeAlias = Literal["github", "json_user"]
+OAuthSubjectType: TypeAlias = Literal["string", "integer"]
 ObjectAggregateMeasureOperation: TypeAlias = Literal["sum", "average", "min", "max"]
 ObjectAggregateMeasureState: TypeAlias = Literal["value", "empty"]
 ObjectAggregateValueState: TypeAlias = Literal["value", "null", "missing", "unavailable"]
@@ -4220,6 +4733,9 @@ ObjectDataPatchDocument: TypeAlias = Annotated[
     Field(max_length=1000),
 ]
 ObjectRelationLimit: TypeAlias = Annotated[int, Field(ge=1)]
+OidcSigningAlgorithm: TypeAlias = Literal["RS256", "ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]
+PasswordInteractionMode: TypeAlias = Literal["credentials", "browser"]
+PasswordProviderKind: TypeAlias = Literal["local", "ldap", "oidc", "oauth"]
 PatchOperation: TypeAlias = (
     PatchOperation1
     | PatchOperation2
@@ -4277,6 +4793,19 @@ PrincipalSettingsPatchDocument: TypeAlias = Annotated[
 ]
 ProfilePreset: TypeAlias = Literal["strict", "balanced", "expansive"]
 ProfileSuggestionStatus: TypeAlias = Literal["candidate", "blocked", "insufficient"]
+ProviderAdmission: TypeAlias = (
+    ProviderAdmissionExistingOnly
+    | ProviderAdmissionProvisionWithoutGrants
+    | ProviderAdmissionSubjectAllowlist
+)
+ProviderClientAuthentication: TypeAlias = Literal["client_secret_basic", "client_secret_post"]
+ProviderCredentialInput: TypeAlias = (
+    ProviderCredentialInputKeep
+    | ProviderCredentialInputClear
+    | ProviderCredentialInputReference
+    | ProviderCredentialInputReplace
+)
+ProviderMembership: TypeAlias = ProviderMembershipLocalOnly | ProviderMembershipProviderGroups
 QueryUsageAnalysisStatus: TypeAlias = Literal["unavailable", "insufficient_evidence", "complete"]
 QueryUsageCompatibility: TypeAlias = Literal["compatible", "incompatible", "unknown"]
 QueryUsageOperation: TypeAlias = Literal["equals", "gt", "gte", "lt", "lte", "between"]
@@ -4314,9 +4843,25 @@ RuntimeAuthenticationProviderRequest: TypeAlias = (
 )
 RuntimeAuthorizationBackend: TypeAlias = Literal["local", "treetop"]
 RuntimeSettingsApplicationStatus: TypeAlias = Literal["not_loaded", "current", "stale"]
-RuntimeSettingsEffect: TypeAlias = Literal["next_request", "next_query"]
+RuntimeSettingsEffect: TypeAlias = Literal[
+    "next_request", "next_query", "next_operation", "on_reconciliation"
+]
 RuntimeSettingsGroup: TypeAlias = Literal[
-    "authentication", "authorization", "query_observations", "pagination"
+    "authentication",
+    "authorization",
+    "query_observations",
+    "pagination",
+    "observability",
+    "network",
+    "query_limits",
+    "tasks",
+    "remote_calls",
+    "tokens",
+    "login_rate_limit",
+    "events",
+    "exports",
+    "backups",
+    "restores",
 ]
 RuntimeSettingsSource: TypeAlias = Literal["deployment", "runtime"]
 SchemaActivationPolicy: TypeAlias = Literal["reject_incompatible", "allow_pending"]
@@ -4340,6 +4885,16 @@ SchemaRevision: TypeAlias = Annotated[int, Field(ge=1)]
 SchemaRevisionStatus: TypeAlias = Literal["staged", "active", "retired", "abandoned"]
 SchemaWorkKind: TypeAlias = Literal["impact", "revalidation"]
 SchemaWorkStatus: TypeAlias = Literal["running", "failed", "complete", "cancelled", "superseded"]
+SecurityCandidateProviderRequest: TypeAlias = (
+    BrowserProviderRequest
+    | RuntimeAuthenticationProviderRequestDeployment
+    | RuntimeAuthenticationProviderRequestRuntime
+)
+SecurityCandidateRequest: TypeAlias = (
+    SecurityCandidateRequestAuthentication | SecurityCandidateRequestAuthorization
+)
+SecurityConfigurationSource: TypeAlias = Literal["deployment", "runtime"]
+SecurityVerificationReceipt: TypeAlias = VerificationProof
 StructuredClassSelector: TypeAlias = StructuredClassSelectorId | StructuredClassSelectorName
 StructuredSearchExpression: TypeAlias = (
     StructuredSearchExpressionAnd

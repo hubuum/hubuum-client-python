@@ -6,6 +6,61 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Project-only matching sync/async provider discovery, owned login/verification
+  interactions, bounded polling, single-attempt completion with issued-family
+  cleanup, and ordinary serialized session renewal.
+- Exact-operation fresh approval with original-credential binding, explicit
+  unsupported OAuth outcomes, and runtime LDAP/OIDC/OAuth candidate creation,
+  write-only credentials, non-provisioning previews and approved activation.
+- Separate accepted project OpenAPI/48-vector pins, secret-safe validation and
+  independent live Keycloak/OAuth consumers. No stable support or real GitHub
+  client qualification is claimed by these additions.
+
+### Changed
+
+- **Breaking change for typed API callers.** Generated credential approvals, interaction secrets and verification receipts
+  validate their protocol prefix and use Pydantic `SecretStr`. Use
+  `get_secret_value()` for explicit access and `wire_payload()` for transmission.
+- **Breaking change for typed API callers.** The SDK requires Pydantic 2.12 or
+  newer. Generated optional fields that forbid null use Pydantic's omission
+  sentinel. Omit those keywords to use the server default. Nullable fields
+  still accept explicit `None`. Use `uuid.UUID` for UUID path arguments.
+- Runtime provider candidates accept typed OIDC and OAuth definitions, including
+  membership, admission and delegated bearer policies. The convenience
+  constructors pair each definition with the matching provider kind.
+
+- The unreleased server contract target is v0.0.25, with 291 operations and 485
+  schemas. Final release qualification is pending.
+- **Breaking server behavior:** direct authentication preflight/reset and
+  authorization replacement/reset return conflicts. Migrate to verified
+  security candidates, using `release_ownership` for deployment resets.
+- Generic browser operations encode forms, preserve cookies and expose `303`
+  responses without following them. Interaction bearer authentication is
+  opt-in; interaction-secret operations do not inject the client bearer.
+
+### Fixed
+
+- Hosted browser form submissions send the target origin. Both OpenAPI interfaces
+  expose individual response cookies in `set_cookies`, including expiry dates.
+- **Breaking change for typed model consumers.** Provider credential replacement
+  values and hosted form CSRF tokens now use `SecretStr`. Use `wire_payload()`
+  for transmission and `get_secret_value()` for explicit access.
+
+- Authentication candidates accept a write-only administrator password for secret
+  references and serialize deployment-owned LDAP selections correctly. Browser
+  verification supports a public origin separate from the API address.
+- Runtime Treetop candidates accept deployment-only trust and timeouts up to
+  the server's 60,000 ms ceiling.
+- **Breaking change for typed model consumers.** The OIDC provider's issuer is
+  now an exact string. Pass the original issuer text and parse it explicitly
+  when URL properties are needed. The generated authentication candidate's
+  administrator password now uses Pydantic's secret string. Use
+  `wire_payload()` for explicit transmission.
+- Synchronous and asynchronous authentication requests now accept compressed
+  responses, including gzip-encoded provider discovery results.
+
 ## [0.0.15] - 2026-11-09
 
 This release targets Hubuum server v0.0.22 and its 272-operation, 431-schema
