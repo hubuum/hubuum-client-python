@@ -8,6 +8,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
 from typing import Generic, Literal, Self, TypeVar, overload
+from uuid import UUID
 
 from .models import (
     ExportScopeKind,
@@ -195,6 +196,7 @@ class TaskQuery(Query):
     import_has_failed_items: bool | None = None
     backup_include_history: bool | None = None
     output_state: TaskOutputDiscoveryState | None = None
+    task_identity: UUID | None = None
 
     def as_params(self) -> list[tuple[str, QueryValue | None]]:
         params = Query.as_params(self)

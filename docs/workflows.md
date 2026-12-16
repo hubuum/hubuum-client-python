@@ -305,3 +305,42 @@ v0.0.22 restore executor. Reauthenticate after recovery.
 
 Full restore tests run only on the wrapper-owned disposable stack. Caller-managed
 servers never run destructive recovery tests. See [end-to-end tests](e2e.md).
+
+## Waiting and downloading across sessions
+
+Call `client.tasks.lifecycle_capabilities()` with your current credentials.
+When `task_discovery` is available, keep the accepted task's `task_identity`
+to find it again with `client.tasks.list(TaskQuery(task_identity=identity))`.
+Check the identity before resuming. A local `TaskTimeoutError` retains
+`task_id` and the last observed UUID. Waiting stops locally. Only an explicit
+cancellation asks the server to stop the work.
+
+Use `task.progress.observation` for the last reported phase, optional waiting
+reason and update time. `known_total` is absent when a percentage would be
+misleading. Keep execution deadlines separate from `output_expires_at`.
+Inspect `APIError.workload_reason`, `retryable`, `retry_after`, `correlation_id`
+and `expired_task_receipt` for [submission outcomes](compatibility.md#project-3-preview).
+
+Both `exports.download_to` and `backups.download_to` call a byte-counting sink
+once per chunk. The asynchronous variant awaits each write. A short write,
+integrity error or transport error leaves the sink incomplete. Backups require
+a digest by default. Opt into that guarantee for exports with `require_digest=True`.
+
+```python
+from tempfile import TemporaryFile
+
+with TemporaryFile() as staging:
+    result = client.backups.download_to(task.id, staging.write)
+    staging.seek(0)
+    print(result.byte_count, result.verified_sha256)
+```
+
+```python
+import asyncio
+
+with TemporaryFile() as staging:
+    async def write(chunk: bytes) -> int:
+        return await asyncio.to_thread(staging.write, chunk)
+
+    result = await async_client.exports.download_to(task.id, write)
+```

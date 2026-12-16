@@ -2158,12 +2158,82 @@ class MeResponse(HubuumModel):
     token: CurrentTokenMetadata
 
 
+class LifecycleAvailability(StrEnum):
+    AVAILABLE = "available"
+    DISABLED = "disabled"
+    UNCONFIGURED = "unconfigured"
+    UNSUPPORTED = "unsupported"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        return cls.UNKNOWN if isinstance(value, str) else None
+
+
+class ArchiveQueryModes(HubuumModel):
+    exact_version: LifecycleAvailability
+    as_of: LifecycleAvailability
+    timeline: LifecycleAvailability
+    predicate: LifecycleAvailability
+
+
+class HistoryManagementCapabilities(HubuumModel):
+    list_policies: LifecycleAvailability
+    list_warm_filesystems: LifecycleAvailability
+    preview_warm_migration: LifecycleAvailability
+    run_warm_migration: LifecycleAvailability
+    inspect: LifecycleAvailability
+    preview_policy: LifecycleAvailability
+    apply_policy: LifecycleAvailability
+    manage_holds: LifecycleAvailability
+    size_accounting: LifecycleAvailability
+    run_hot_expiry: LifecycleAvailability
+    max_request_bytes: int = Field(ge=0, strict=True)
+    max_preview_rows: int = Field(ge=0, strict=True)
+    max_preview_samples: int = Field(ge=0, strict=True)
+    preview_lifetime_seconds: int
+    warm_filesystem_configured: bool
+    warm_filesystem_readers: int = Field(ge=0, strict=True)
+    cold_retrieval: LifecycleAvailability
+
+
+class LifecycleCapabilities(HubuumModel):
+    """Credential-scoped discovery. Absent administrative fields grant no access."""
+
+    task_discovery: LifecycleAvailability
+    archive_queries: ArchiveQueryModes
+    history_management: HistoryManagementCapabilities | None = None
+    erasure_receipt: LifecycleAvailability | None = None
+    archive_catalog_preview: LifecycleAvailability | None = None
+
+
+class TaskObservation(HubuumModel):
+    """Persisted activity. Treat unfamiliar phases and reasons as informational."""
+
+    phase: str
+    updated_at: AwareDatetime
+    wait_reason: str | None = None
+    wait_operation: str | None = None
+
+
+class ArchiveResult(HubuumModel):
+    state: Literal["available", "expired", "not_produced", "unknown"]
+    expires_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_window(self) -> Self:
+        if (self.state in {"available", "expired"}) != (self.expires_at is not None):
+            raise ValueError("available and expired archive results require a deadline")
+        return self
+
+
 class TaskStatus(StrEnum):
     """Lifecycle state reported for an asynchronous Hubuum task."""
 
     QUEUED = "queued"
     VALIDATING = "validating"
     RUNNING = "running"
+    WAITING = "waiting"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     PARTIALLY_SUCCEEDED = "partially_succeeded"
@@ -2195,6 +2265,16 @@ class TaskKind(StrEnum):
     REMOTE_CALL = "remote_call"
     SCHEMA_VALIDATION = "schema_validation"
     SCHEMA_PROFILING = "schema_profiling"
+    ARCHIVE_QUERY = "archive_query"
+    HISTORY_EXPIRY = "history_expiry"
+
+
+class ExpiredTaskReceipt(HubuumModel):
+    """Deduplication deadline, independent of any output availability window."""
+
+    task_identity: UUID = Field(repr=False)
+    kind: TaskKind
+    expires_at: AwareDatetime | None = None
 
 
 class TaskRemoteSideEffectState(StrEnum):
@@ -2219,10 +2299,20 @@ class TaskProgress(HubuumModel):
     processed_items: int
     success_items: int
     failed_items: int
+    observation: TaskObservation | None = None
+
+    @property
+    def known_total(self) -> int | None:
+        """Logical items when the total is usable as a denominator."""
+        if self.total_items > 0 and self.total_items >= self.processed_items:
+            return self.total_items
+        return None
 
 
 class TaskLinks(HubuumModel):
     """Server-provided relative links associated with a task."""
+
+    archive_output: str | None = Field(default=None, repr=False)
 
     task: str
     events: str
@@ -2376,6 +2466,9 @@ class TaskDetails(HubuumModel):
 
 class Task(HubuumModel):
     """Generic asynchronous task with typed progress, links, and details."""
+
+    task_identity: UUID | None = Field(default=None, repr=False)
+    archive_result: ArchiveResult | None = None
 
     id: TaskId
     kind: TaskKind
