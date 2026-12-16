@@ -458,12 +458,15 @@ def raise_api_error(response: httpx.Response) -> None:
         response_body=body,
         request_id=redact_text(response.headers.get("x-request-id", ""), secrets) or None,
         reason=reason,
-    )
-    if isinstance(api_error, RateLimitError):
-        api_error.retry_after = _parse_retry_after(
+        correlation_id=redact_text(response.headers.get("x-correlation-id", ""), secrets) or None,
+        retryable=body["retryable"]
+        if isinstance(body, dict) and isinstance(body.get("retryable"), bool)
+        else None,
+        retry_after=_parse_retry_after(
             response.headers.get("retry-after"),
             received_at=datetime.now(UTC),
-        )
+        ),
+    )
     raise api_error
 
 

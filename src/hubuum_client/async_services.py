@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from datetime import datetime
@@ -37,6 +37,7 @@ from .errors import (
     NotFoundError,
     ResultCardinalityError,
     SessionExpiredError,
+    TaskTimeoutError,
     TaskUnsuccessfulError,
     TransportError,
 )
@@ -91,6 +92,7 @@ from .models import (
     ImportRunResult,
     ImportTaskResult,
     LdapCandidateVerificationRequest,
+    LifecycleCapabilities,
     LoginResponse,
     NewTokenRequest,
     ObjectAggregateRow,
@@ -155,7 +157,7 @@ from .query import (
     TokenListState,
     aware_timestamp,
 )
-from .streaming import AsyncResponseStream
+from .streaming import ArtifactDownload, AsyncResponseStream, _ArtifactVerifier
 from .types import (
     AccessToken,
     AuthenticationProviderId,
@@ -1341,6 +1343,12 @@ class AsyncTasksService:
         """Collect visible tasks with explicit page and item safety bounds."""
         return await self._service.all(query, max_pages=max_pages, max_items=max_items)
 
+    async def lifecycle_capabilities(self) -> LifecycleCapabilities:
+        """Discover operations for this credential. Older servers can return HTTP 404."""
+        return await self._client.request(
+            "GET", "/api/v1/config/lifecycle", response_model=LifecycleCapabilities
+        )
+
     async def get(self, task_id: TaskId | int) -> Task:
         """Return a task by numeric ID."""
         return await self._client.request(
@@ -1422,9 +1430,7 @@ class AsyncTasksService:
                 return task
             remaining = deadline - monotonic()
             if remaining <= 0:
-                raise TimeoutError(
-                    f"task {task_id} did not finish within {timeout_seconds} seconds"
-                )
+                raise TaskTimeoutError(int(task_id), task.task_identity, timeout_seconds)
             await asyncio.sleep(min(poll_interval, remaining))
 
 
@@ -1582,6 +1588,27 @@ class AsyncExportsService:
             "GET", f"/api/v1/exports/{_segment(task_id)}/output"
         ) as stream:
             yield stream
+
+    async def download_to(
+        self,
+        task_id: TaskId | int,
+        write: Callable[[bytes], Awaitable[int]],
+        *,
+        require_digest: bool = False,
+    ) -> ArtifactDownload:
+        """Stream to a byte-counting sink. Commit the sink only after success."""
+        options = RequestOptions(headers={"Accept-Encoding": "identity"})
+        async with self._client.stream(
+            "GET", f"/api/v1/exports/{_segment(task_id)}/output", options=options
+        ) as stream:
+            verifier = _ArtifactVerifier(
+                stream.status_code, stream.headers, require_digest=require_digest
+            )
+            async for chunk in stream.iter_bytes():
+                verifier.update(chunk)
+                if await write(chunk) != len(chunk):
+                    raise OSError("artifact sink did not accept the complete chunk")
+            return verifier.finish(int(task_id))
 
     async def run(
         self,
@@ -2252,9 +2279,16 @@ class AsyncBackupsService:
     def __init__(self, client: AsyncClient) -> None:
         self._client = client
 
-    async def submit(self, payload: BackupRequest | None = None) -> Task:
+    async def submit(
+        self, payload: BackupRequest | None = None, *, idempotency_key: str | None = None
+    ) -> Task:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
         return await self._client.request(
-            "POST", "/api/v1/backups", json=payload or BackupRequest(), response_model=Task
+            "POST",
+            "/api/v1/backups",
+            json=payload or BackupRequest(),
+            response_model=Task,
+            options=RequestOptions(headers=headers),
         )
 
     async def get(self, task_id: TaskId | int) -> Task:
@@ -2267,15 +2301,37 @@ class AsyncBackupsService:
             "GET", f"/api/v1/backups/{_segment(task_id)}/output", response_model=wire.BackupDocument
         )
 
+    async def download_to(
+        self,
+        task_id: TaskId | int,
+        write: Callable[[bytes], Awaitable[int]],
+        *,
+        require_digest: bool = True,
+    ) -> ArtifactDownload:
+        """Stream to a byte-counting sink. Commit the sink only after success."""
+        options = RequestOptions(headers={"Accept-Encoding": "identity"})
+        async with self._client.stream(
+            "GET", f"/api/v1/backups/{_segment(task_id)}/output", options=options
+        ) as stream:
+            verifier = _ArtifactVerifier(
+                stream.status_code, stream.headers, require_digest=require_digest
+            )
+            async for chunk in stream.iter_bytes():
+                verifier.update(chunk)
+                if await write(chunk) != len(chunk):
+                    raise OSError("artifact sink did not accept the complete chunk")
+            return verifier.finish(int(task_id))
+
     async def run(
         self,
         payload: BackupRequest | None = None,
         *,
+        idempotency_key: str | None = None,
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
     ) -> wire.BackupDocument:
         _validate_polling(timeout_seconds, poll_interval)
-        submitted = await self.submit(payload)
+        submitted = await self.submit(payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
             submitted.id, timeout_seconds=timeout_seconds, poll_interval=poll_interval
         )
