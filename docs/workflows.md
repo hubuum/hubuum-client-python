@@ -339,6 +339,7 @@ with TemporaryFile() as staging:
 import asyncio
 
 with TemporaryFile() as staging:
+
     async def write(chunk: bytes) -> int:
         return await asyncio.to_thread(staging.write, chunk)
 
