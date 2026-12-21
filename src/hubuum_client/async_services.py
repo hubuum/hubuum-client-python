@@ -1644,7 +1644,12 @@ class AsyncImportsService:
         return ImportRunResult(
             task=task,
             results=tuple(
-                await self.all_results(task.id, max_pages=max_pages, max_items=max_items)
+                await self.all_results(
+                    task.id,
+                    task_identity=task.task_identity,
+                    max_pages=max_pages,
+                    max_items=max_items,
+                )
             ),
         )
 
@@ -1755,7 +1760,7 @@ class AsyncExportsService:
     ) -> ExportOutput:
         """Submit and await an export, then return its generated output."""
         task = await self._submit_and_wait(payload, idempotency_key, timeout_seconds, poll_interval)
-        return await self.output(task.id)
+        return await self.output(task.id, task_identity=task.task_identity)
 
     async def _submit_and_wait(
         self,
@@ -2240,7 +2245,7 @@ class AsyncExportTemplatesService(
         )
         if task.status is not TaskStatus.SUCCEEDED:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)
-        return await self._client.exports.output(task.id)
+        return await self._client.exports.output(task.id, task_identity=task.task_identity)
 
 
 class AsyncRemoteTargetsService(
@@ -2517,7 +2522,7 @@ class AsyncBackupsService:
         poll_interval: float = 0.5,
     ) -> wire.BackupDocument:
         task = await self._submit_and_wait(payload, idempotency_key, timeout_seconds, poll_interval)
-        return await self.output(task.id)
+        return await self.output(task.id, task_identity=task.task_identity)
 
     async def _submit_and_wait(
         self,

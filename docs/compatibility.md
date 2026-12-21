@@ -228,10 +228,12 @@ The UUID lookup checks the returned task identity. A guarded action also
 requires `task_identity_precondition` to be `available`. Missing or unknown
 support raises `ConfigurationError` and HTTP errors propagate. Older servers
 may ignore `X-Hubuum-Expected-Task-Identity`. The client never retries a
-guarded action without that header. Bare numeric calls and the buffered
-`run` helpers retain their existing numeric result retrieval. For a guarded
-download use `run_to` or supply the UUID to `download_to`. On a server
-without task UUIDs, `run_to` still verifies the digest.
+guarded action without that header. The `run` and `run_to` helpers guard automatic result
+retrieval whenever the task has a UUID. If an intermediate preview server
+returns UUIDs without advertising this capability, upgrade it before using
+these helpers. The submitted task may already have completed. Check its
+status before retrying. Bare numeric reads and servers without task UUIDs
+retain numeric lookup. `run_to` still verifies the digest.
 
 Legacy task timestamps without an offset represent UTC. Convenience models
 now expose those fields as aware UTC datetimes, including event and import

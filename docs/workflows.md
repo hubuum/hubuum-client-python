@@ -352,6 +352,8 @@ The `run` helpers for backups, imports, exports, template exports and remote
 invocations accept an optional `idempotency_key`. So do their individual
 submission methods and the schema profiling helpers. Keep the original key,
 target and payload together when the outcome is uncertain.
+When the task has a UUID, `run` also checks that identity on each automatic
+result page and output request, including template exports.
 
 Use `task.progress.observation` for the last reported phase, optional waiting
 reason and update time. `known_total` is absent when a percentage would be

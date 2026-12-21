@@ -23,6 +23,8 @@ from hubuum_client import (
     ExportRequest,
     ExportScope,
     ExportScopeKind,
+    ImportGraph,
+    ImportRequest,
     LifecycleAvailability,
     NotFoundError,
     RemoteTargetInvokeRequest,
@@ -734,6 +736,42 @@ async def test_guarded_mismatch_never_falls_back(mode: Any, operation: str, path
         with pytest.raises(NotFoundError):
             await resolve(getattr(getattr(client, service), method)(42, task_identity=IDENTITY))
         assert calls == ["/api/v1/config/lifecycle", path]
+    finally:
+        await resolve(client.close())
+
+
+@pytest.mark.parametrize("resource", ["imports", "exports", "backups", "template"])
+async def test_buffered_workflows_guard_the_terminal_result(mode: Any, resource: str) -> None:
+    kind = "export" if resource == "template" else resource.removesuffix("s")
+    task = {**WIRE["waiting"], "kind": kind}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=task)
+        if request.url.path == "/api/v1/tasks/42":
+            return httpx.Response(200, json={**task, "status": "succeeded"})
+        if request.url.path == "/api/v1/config/lifecycle":
+            return httpx.Response(200, json=GUARDED)
+        suffix = "results" if kind == "import" else "output"
+        assert request.url.path == f"/api/v1/{kind}s/42/{suffix}"
+        assert request.headers[IDENTITY_HEADER] == str(IDENTITY)
+        return httpx.Response(404)
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+
+    def run() -> Any:
+        if resource == "imports":
+            return client.imports.run(ImportRequest(graph=ImportGraph()))
+        if resource == "exports":
+            payload = ExportRequest(scope=ExportScope(kind=ExportScopeKind.COLLECTIONS))
+            return client.exports.run(payload)
+        if resource == "template":
+            return client.export_templates.run(11)
+        return client.backups.run()
+
+    try:
+        with pytest.raises(NotFoundError):
+            await resolve(run())
     finally:
         await resolve(client.close())
 

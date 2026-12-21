@@ -23,6 +23,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Breaking for intermediate preview servers.** Automatic result retrieval
+  in `run` requires identity checks when a task supplies a UUID. Upgrade all
+  replicas to advertise `task_identity_precondition` before using these helpers
+  on UUID-bearing tasks. Check previously submitted tasks before retrying.
 - **Breaking**. Convenience task models now expose legacy offset-free times
   as aware UTC datetimes. Use aware values for comparisons, including task
   event and import result times and artifact expiration.
