@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -17,7 +18,13 @@ from hubuum_client import (
     ArtifactIntegrityError,
     AsyncClient,
     Client,
+    ClientOptions,
+    ConfigurationError,
+    ExportRequest,
+    ExportScope,
+    ExportScopeKind,
     LifecycleAvailability,
+    NotFoundError,
     RemoteTargetInvokeRequest,
     TaskIdentityError,
     TaskKind,
@@ -25,14 +32,18 @@ from hubuum_client import (
     TaskQuery,
     TaskStatus,
     TaskTimeoutError,
+    TaskUnsuccessfulError,
     TransportError,
     WorkloadReason,
+    services,
 )
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 WIRE = json.loads((FIXTURES / "workload.json").read_text())
 RECEIPTS = json.loads((FIXTURES / "task_submission_outcomes.json").read_text())
 IDENTITY = UUID(WIRE["waiting"]["task_identity"])
+IDENTITY_HEADER = "X-Hubuum-Expected-Task-Identity"
+GUARDED = {**WIRE["capabilities"], "task_identity_precondition": "available"}
 
 
 @pytest.fixture(params=[Client, AsyncClient])
@@ -147,15 +158,28 @@ class Chunks(httpx.SyncByteStream, httpx.AsyncByteStream):
 
 @pytest.mark.parametrize("count", [0, 65])
 @pytest.mark.parametrize("resource", ["backups", "exports"])
-async def test_download_backpressure(mode: Any, resource: str, count: int) -> None:
+@pytest.mark.parametrize("submit", [False, True])
+async def test_download_backpressure(mode: Any, resource: str, count: int, submit: bool) -> None:
     body = Chunks(count)
     sha = hashlib.sha256()
     for _ in range(count):
         sha.update(body.chunk)
     encoded = base64.b64encode(sha.digest()).decode()
 
+    calls = []
+    task = {**WIRE["waiting"], "kind": resource.removesuffix("s")}
+
     def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.method == "POST":
+            assert request.headers["idempotency-key"] == "once"
+            return httpx.Response(202, json=task)
+        if request.url.path == "/api/v1/tasks/42":
+            return httpx.Response(200, json={**task, "status": "succeeded"})
+        if request.url.path == "/api/v1/config/lifecycle":
+            return httpx.Response(200, json=GUARDED)
         assert request.url.path == f"/api/v1/{resource}/42/output"
+        assert request.headers.get(IDENTITY_HEADER) == (str(IDENTITY) if submit else None)
         assert request.headers["accept-encoding"] == "identity"
         headers = {"content-digest": f"sha-256=:{encoded}:", "content-length": str(count * 65536)}
         if resource == "backups":
@@ -174,9 +198,24 @@ async def test_download_backpressure(mode: Any, resource: str, count: int) -> No
 
     client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
     try:
-        result = await resolve(
-            getattr(client, resource).download_to(42, write if mode is Client else async_write)
+        sink = write if mode is Client else async_write
+        if submit:
+            if resource == "backups":
+                operation = client.backups.run_to(sink, idempotency_key="once")
+            else:
+                payload = ExportRequest(scope=ExportScope(kind=ExportScopeKind.COLLECTIONS))
+                operation = client.exports.run_to(payload, sink, idempotency_key="once")
+        else:
+            operation = getattr(client, resource).download_to(42, sink)
+        result = await resolve(operation)
+        expected = (
+            [f"/api/v1/{resource}", "/api/v1/tasks/42", "/api/v1/config/lifecycle"]
+            if submit
+            else []
         )
+        assert calls == [*expected, f"/api/v1/{resource}/42/output"]
+        assert result.task_identity == (IDENTITY if submit else None)
+        assert body.closed
         assert result.byte_count == count * 65536
         assert result.verified_sha256 == sha.hexdigest()
         assert result.task_id == 42
@@ -243,6 +282,7 @@ async def test_archive_discovery_retains_uuid_and_result_window(mode: Any) -> No
             "status": "succeeded",
             "collection_id": "7",
             "output_state": "available",
+            "acknowledged": "true",
         }
         task = {
             **WIRE["waiting"],
@@ -270,6 +310,7 @@ async def test_archive_discovery_retains_uuid_and_result_window(mode: Any) -> No
             status=(TaskStatus.SUCCEEDED,),
             collection_id=7,
             output_state=TaskOutputDiscoveryState.AVAILABLE,
+            acknowledged=True,
         )
         (task,) = await resolve(client.tasks.list(query))
         assert task.id == 91
@@ -543,3 +584,231 @@ async def test_cancelling_async_sink_closes_download() -> None:
         with pytest.raises(asyncio.CancelledError):
             await client.exports.download_to(42, write)
         assert body.closed
+
+
+@pytest.mark.parametrize("lookup", ["get", "wait"])
+async def test_resume_by_uuid_reuses_terminal_discovery(mode: Any, lookup: str) -> None:
+    calls = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        assert dict(request.url.params) == {
+            "task_identity": str(IDENTITY),
+            "include_total": "false",
+            "limit": "1",
+        }
+        terminal = {
+            **WIRE["waiting"],
+            "id": 92,
+            "status": "succeeded",
+            "started_at": "2026-12-01T10:00:00+01:00",
+        }
+        return httpx.Response(200, json=[terminal])
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        task = await resolve(getattr(client.tasks, lookup)(IDENTITY))
+        assert task.id == 92
+        assert task.task_identity == IDENTITY
+        assert task.execution_deadline_at == datetime(2026, 12, 3, 9, tzinfo=UTC)
+        assert task.started_at == task.created_at
+        assert task.started_at.tzinfo is UTC
+        assert calls == ["/api/v1/tasks"]
+    finally:
+        await resolve(client.close())
+
+
+@pytest.mark.parametrize(
+    "rows", [[], [WIRE["waiting"], WIRE["waiting"]], [{**WIRE["waiting"], "task_identity": None}]]
+)
+async def test_resume_requires_one_visible_matching_identity(mode: Any, rows: list[Any]) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/tasks"
+        return httpx.Response(200, json=rows)
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        with pytest.raises(TaskIdentityError) as caught:
+            await resolve(client.tasks.wait(IDENTITY))
+        assert caught.value.task_id is None
+        assert caught.value.task_identity == IDENTITY
+    finally:
+        await resolve(client.close())
+
+
+async def test_resume_adapts_to_inactivity_and_caps_request_timeouts(
+    mode: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delays: list[float] = []
+    waiting = WIRE["waiting"]
+    progress = waiting["progress"]
+    renewed = {**progress["observation"], "updated_at": "2026-12-01T09:02:00Z"}
+    advanced = {**progress, "processed_items": 12}
+    rows = iter(
+        [
+            waiting,
+            {**waiting, "progress": {**progress, "observation": renewed}},
+            waiting,
+            {**waiting, "progress": advanced},
+            {**waiting, "progress": advanced, "cancel_requested_at": "2026-12-01T09:02:03"},
+            {**waiting, "status": "cancelled"},
+        ]
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        phases = request.extensions["timeout"]
+        assert phases["connect"] == 0.1
+        assert 0 < phases["read"] <= 4
+        if not delays:
+            assert request.url.path == "/api/v1/tasks"
+            return httpx.Response(200, json=[next(rows)])
+        assert request.url.path == "/api/v1/tasks/42"
+        return httpx.Response(200, json=next(rows))
+
+    async def record_sleep(delay: float) -> None:
+        delays.append(delay)
+
+    monkeypatch.setattr(asyncio, "sleep", record_sleep)
+    monkeypatch.setattr(services, "sleep", delays.append)
+    options = ClientOptions(timeout=httpx.Timeout(None, connect=0.1))
+    client = mode("https://hubuum.test", options=options, transport=httpx.MockTransport(handle))
+    try:
+        task = await resolve(client.tasks.wait(IDENTITY, max_poll_interval=1.5, timeout_seconds=4))
+        assert task.status is TaskStatus.CANCELLED
+        assert delays == pytest.approx([0.5, 1.0, 1.5, 0.5, 0.5], rel=0.1)
+        assert max(delays) <= 1.5
+    finally:
+        await resolve(client.close())
+
+
+async def test_async_resume_deadline_bounds_slow_discovery() -> None:
+    async def handle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1)
+        raise AssertionError("an expired request should have been cancelled")
+
+    async with AsyncClient("https://hubuum.test", transport=httpx.MockTransport(handle)) as client:
+        with pytest.raises(TaskTimeoutError) as caught:
+            await client.tasks.wait(IDENTITY, timeout_seconds=0.05)
+        assert caught.value.task_id is None
+        assert caught.value.task_identity == IDENTITY
+
+
+@pytest.mark.parametrize("capabilities", [None, {}, {"task_identity_precondition": "future"}])
+async def test_unknown_support_prevents_guarded_mutation(mode: Any, capabilities: Any) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/config/lifecycle"
+        assert IDENTITY_HEADER not in request.headers
+        return httpx.Response(404 if capabilities is None else 200, json=capabilities)
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        with pytest.raises(NotFoundError if capabilities is None else ConfigurationError):
+            await resolve(client.tasks.cancel(42, task_identity=IDENTITY))
+    finally:
+        await resolve(client.close())
+
+
+@pytest.mark.parametrize(
+    ("operation", "path"),
+    [
+        ("tasks.cancel", "/api/v1/tasks/42/cancel"),
+        ("tasks.acknowledge", "/api/v1/tasks/42/acknowledge"),
+        ("backups.output", "/api/v1/backups/42/output"),
+        ("exports.output", "/api/v1/exports/42/output"),
+        ("imports.results", "/api/v1/imports/42/results"),
+    ],
+)
+async def test_guarded_mismatch_never_falls_back(mode: Any, operation: str, path: str) -> None:
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/api/v1/config/lifecycle":
+            return httpx.Response(200, json=GUARDED)
+        assert request.headers[IDENTITY_HEADER] == str(IDENTITY)
+        return httpx.Response(404)
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        service, method = operation.split(".")
+        with pytest.raises(NotFoundError):
+            await resolve(getattr(getattr(client, service), method)(42, task_identity=IDENTITY))
+        assert calls == ["/api/v1/config/lifecycle", path]
+    finally:
+        await resolve(client.close())
+
+
+@pytest.mark.parametrize("events", [False, True])
+async def test_all_pages_carry_identity(mode: Any, events: bool) -> None:
+    calls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/api/v1/config/lifecycle":
+            return httpx.Response(200, json=GUARDED)
+        assert request.headers[IDENTITY_HEADER] == str(IDENTITY)
+        headers = {} if "cursor" in request.url.params else {"x-next-cursor": "more"}
+        return httpx.Response(200, headers=headers, json=[])
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        if events:
+            path = "/api/v1/tasks/42/events"
+            await resolve(client.tasks.all_events(42, task_identity=IDENTITY))
+        else:
+            path = "/api/v1/imports/42/results"
+            await resolve(client.imports.all_results(42, task_identity=IDENTITY))
+        assert calls == ["/api/v1/config/lifecycle", path, path]
+    finally:
+        await resolve(client.close())
+
+
+@pytest.mark.parametrize(
+    ("scenario", "exception"),
+    [
+        ("failed", TaskUnsuccessfulError),
+        ("digest", ArtifactIntegrityError),
+        ("disconnect", TransportError),
+        ("unavailable", ConfigurationError),
+        ("bad_interval", ValueError),
+    ],
+)
+async def test_run_to_never_writes_unverified_or_unavailable_output(
+    mode: Any, scenario: str, exception: type[Exception]
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert scenario != "bad_interval"
+        if request.method == "POST":
+            return httpx.Response(202, json={**WIRE["waiting"], "kind": "export"})
+        if request.url.path == "/api/v1/tasks/42":
+            status = "failed" if scenario == "failed" else "succeeded"
+            return httpx.Response(200, json={**WIRE["waiting"], "kind": "export", "status": status})
+        assert scenario != "failed"
+        if request.url.path == "/api/v1/config/lifecycle":
+            return httpx.Response(200, json={} if scenario == "unavailable" else GUARDED)
+        assert scenario != "unavailable"
+        if scenario == "disconnect":
+            raise httpx.ReadError("interrupted", request=request)
+        return httpx.Response(200, content=b"missing digest")
+
+    def reject(data: bytes) -> int:
+        raise AssertionError("sink called")
+
+    async def reject_async(data: bytes) -> int:
+        return reject(data)
+
+    client = mode("https://hubuum.test", transport=httpx.MockTransport(handle))
+    try:
+        payload = ExportRequest(scope=ExportScope(kind=ExportScopeKind.COLLECTIONS))
+        interval = 0.25 if scenario == "bad_interval" else None
+        with pytest.raises(exception) as caught:
+            await resolve(
+                client.exports.run_to(
+                    payload, reject if mode is Client else reject_async, max_poll_interval=interval
+                )
+            )
+        if isinstance(caught.value, TransportError):
+            assert caught.value.task_id == 42
+            assert caught.value.task_identity == IDENTITY
+    finally:
+        await resolve(client.close())

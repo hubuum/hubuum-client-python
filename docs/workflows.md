@@ -308,15 +308,45 @@ servers never run destructive recovery tests. See [end-to-end tests](e2e.md).
 
 ## Waiting and downloading across sessions
 
-Call `client.tasks.lifecycle_capabilities()` with your current credentials.
-When `task_discovery` is available, keep the accepted task's `task_identity`
-to find it again with `client.tasks.list(TaskQuery(task_identity=identity))`.
-Resume a matching result with `client.tasks.wait(task.id, task_identity=identity)`.
-The wait checks that each response matches the supplied or first observed UUID.
-A missing or changed UUID after that point raises `TaskIdentityError`. Look up
-the UUID again before acting on a numeric ID, which can change during restore.
-A local `TaskTimeoutError` or a polling `TransportError` retains `task_id` and
-the known `task_identity`. Stopping a wait leaves the server task active.
+Save the accepted task's `task_identity` UUID. When the current credential
+has task discovery, pass that UUID to `tasks.get` for one lookup or to
+`tasks.wait` to resume. The first discovery result counts as an observation.
+A finished task needs only that one request.
+
+```python
+from uuid import UUID
+from hubuum_client import LifecycleAvailability
+
+caps = client.tasks.lifecycle_capabilities()
+if caps.task_discovery is LifecycleAvailability.AVAILABLE:
+    task = client.tasks.wait(UUID(saved_identity), max_poll_interval=5.0)
+```
+
+No unique visible match raises `TaskIdentityError`. The task could have
+expired or become inaccessible. A numeric ID can change during restore.
+When waiting by number, supply the saved identity with
+`tasks.wait(task.id, task_identity=identity)`. A missing or changed UUID
+after the first match raises `TaskIdentityError`.
+
+Polling defaults to a fixed 0.5 seconds. Set `max_poll_interval` to double
+the interval during inactivity, with up to 10% jitter and a hard cap.
+Progress, status and cancellation changes reset the interval. Lease renewal
+alone leaves it unchanged. A zero timeout requests exactly one observation.
+A positive wait budget caps each HTTP phase, including UUID discovery. The
+asynchronous client also cancels an overdue request. A blocking synchronous
+request can overrun the budget across phases or repeated socket reads.
+The client checks the deadline again before starting another status request.
+
+A local `TaskTimeoutError` or interrupted poll or download (`TransportError`)
+retains the known `task_id` and `task_identity`. The numeric ID can be absent
+during UUID discovery. Stopping a wait leaves the server task active.
+
+To protect an action against numeric ID reuse, pass `task_identity=identity`
+to `tasks.cancel`, `tasks.acknowledge`, task event and import result methods,
+or export and backup output methods. Each guarded call checks for
+`task_identity_precondition` support before sending the UUID. All pages
+carry that precondition. If discovery fails or the server returns 404, the
+client stops. Acknowledgement marks a terminal task as reviewed for all readers.
 
 The `run` helpers for backups, imports, exports, template exports and remote
 invocations accept an optional `idempotency_key`. So do their individual
@@ -325,9 +355,15 @@ target and payload together when the outcome is uncertain.
 
 Use `task.progress.observation` for the last reported phase, optional waiting
 reason and update time. `known_total` is absent when a percentage would be
-misleading. Keep execution deadlines separate from `output_expires_at`.
+misleading. Compare task times with timezone-aware values such as
+`datetime.now(UTC)`. Keep execution deadlines separate from `output_expires_at`.
 Inspect `APIError.workload_reason`, `retryable`, `retry_after`, `correlation_id`
 and `expired_task_receipt` for [submission outcomes](compatibility.md#project-3-preview).
+
+For a new task, use `backups.run_to(write)` or `exports.run_to(payload, write)`
+to submit once, wait, then stream and verify SHA-256. Both require a digest
+and guard the output whenever the task supplies a UUID. For an existing task,
+download it directly to avoid submitting again.
 
 Both `exports.download_to` and `backups.download_to` call a byte-counting sink
 once per chunk. The asynchronous variant awaits each write. A short write,
@@ -339,7 +375,7 @@ a digest by default. Opt into that guarantee for exports with `require_digest=Tr
 from tempfile import TemporaryFile
 
 with TemporaryFile() as staging:
-    result = client.backups.download_to(task.id, staging.write)
+    result = client.backups.run_to(staging.write, max_poll_interval=5.0)
     staging.seek(0)
     print(result.byte_count, result.verified_sha256)
 ```
@@ -352,5 +388,7 @@ with TemporaryFile() as staging:
     async def write(chunk: bytes) -> int:
         return await asyncio.to_thread(staging.write, chunk)
 
-    result = await async_client.exports.download_to(task.id, write)
+    result = await async_client.exports.download_to(
+        task.id, write, task_identity=task.task_identity, require_digest=True
+    )
 ```

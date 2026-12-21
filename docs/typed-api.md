@@ -149,7 +149,9 @@ event is typed protocol data; inspect it even when HTTP status is 200.
 The implementation and route table are generated offline from the committed
 `docs/openapi.json`. The development-only model generator is pinned; it is not a
 runtime dependency. CI verifies regeneration and exercises every operation in
-both runtimes against independently constructed contract fixtures. The live
+both runtimes against independently constructed contract fixtures. A regression
+test adds project routes to the pinned document in memory and compares the
+public service and method for every existing operation ID. The live
 suite also covers history, query usage, labels, credential activity, hydration,
 and typed search events against the immutable server image.
 

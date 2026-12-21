@@ -601,6 +601,14 @@ def api_body(
     raise error
 
 
+def bounded_timeout(timeout: httpx.Timeout, seconds: float) -> dict[str, float]:
+    """Cap each HTTP phase without extending shorter configured timeouts."""
+    return {
+        key: min(seconds, value) if value is not None else seconds
+        for key, value in timeout.as_dict().items()
+    }
+
+
 def uuid_path(value: UUID | str) -> str:
     """Encode a UUID path segment, accepting valid strings from existing callers."""
     if isinstance(value, UUID):

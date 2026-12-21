@@ -1818,6 +1818,14 @@ class ImportRequest(_ImportModel):
         return value
 
 
+def _task_timestamp(value: datetime) -> datetime:
+    """Legacy task timestamps without an offset represent UTC on the wire."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+_TaskTimestamp = Annotated[datetime, AfterValidator(_task_timestamp)]
+
+
 class ImportTaskResult(HubuumModel):
     """Outcome for one entity processed by an import task."""
 
@@ -1826,7 +1834,7 @@ class ImportTaskResult(HubuumModel):
     entity_kind: str
     action: str
     outcome: str
-    created_at: datetime
+    created_at: _TaskTimestamp
     identifier: str | None = None
     item_ref: str | None = None
     error: str | None = Field(default=None, repr=False)
@@ -2201,6 +2209,7 @@ class LifecycleCapabilities(HubuumModel):
     """Credential-scoped discovery. Absent administrative fields grant no access."""
 
     task_discovery: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    task_identity_precondition: LifecycleAvailability = LifecycleAvailability.UNKNOWN
     archive_queries: ArchiveQueryModes = Field(default_factory=ArchiveQueryModes)
     history_management: HistoryManagementCapabilities | None = None
     erasure_receipt: LifecycleAvailability | None = None
@@ -2429,7 +2438,7 @@ class ExportTaskDetails(HubuumModel):
     output_available: bool
     output_expired: bool
     output_content_type: str | None = None
-    output_expires_at: datetime | None = None
+    output_expires_at: _TaskTimestamp | None = None
     retained: RetainedExportDetails | None = None
     template_name: str | None = None
     truncated: bool | None = None
@@ -2448,7 +2457,7 @@ class BackupTaskDetails(HubuumModel):
     output_expired: bool
     retained: RetainedBackupDetails | None = None
     byte_size: int | None = None
-    output_expires_at: datetime | None = None
+    output_expires_at: _TaskTimestamp | None = None
     sha256: str | None = None
 
 
@@ -2469,20 +2478,21 @@ class Task(HubuumModel):
 
     task_identity: UUID | None = Field(default=None, repr=False)
     archive_result: ArchiveResult | None = None
+    acknowledged: bool | None = None
 
     id: TaskId
     kind: TaskKind
     status: TaskStatus
-    created_at: datetime
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    created_at: _TaskTimestamp
+    started_at: _TaskTimestamp | None = None
+    finished_at: _TaskTimestamp | None = None
     submitted_by: PrincipalId | None = None
     summary: str | None = Field(default=None, repr=False)
-    request_redacted_at: datetime | None = None
-    cancel_requested_at: datetime | None = None
+    request_redacted_at: _TaskTimestamp | None = None
+    cancel_requested_at: _TaskTimestamp | None = None
     cancel_requested_by: PrincipalId | None = None
     cancel_reason: str | None = Field(default=None, repr=False)
-    execution_deadline_at: datetime | None = None
+    execution_deadline_at: _TaskTimestamp | None = None
     remote_side_effect_state: TaskRemoteSideEffectState | None = None
     terminal_reason: str | None = Field(default=None, repr=False)
     unattempted_items: int = 0
@@ -2498,7 +2508,7 @@ class TaskEvent(HubuumModel):
     task_id: TaskId
     event_type: str
     message: str
-    created_at: datetime
+    created_at: _TaskTimestamp
     provenance: Provenance
     data: JsonValue | None = Field(default=None, repr=False)
 

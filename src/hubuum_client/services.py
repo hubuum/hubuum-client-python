@@ -8,7 +8,6 @@ from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import datetime
 from http import HTTPStatus
-from math import isfinite
 from threading import Lock
 from time import monotonic, sleep
 from typing import TYPE_CHECKING, Generic, TypeVar
@@ -19,6 +18,14 @@ from pydantic import BaseModel, SecretStr
 
 from . import _interactions as interaction
 from ._sessions import SessionState
+from ._tasks import (
+    TaskWait,
+    discovered_task,
+    discovery_query,
+    identity_headers,
+    task_reference,
+)
+from ._tasks import validate_polling as _validate_polling
 from ._transport import (
     decode_content_type,
     decode_html,
@@ -38,7 +45,6 @@ from .errors import (
     ResultCardinalityError,
     SessionExpiredError,
     TaskIdentityError,
-    TaskTimeoutError,
     TaskUnsuccessfulError,
     TransportError,
 )
@@ -206,18 +212,22 @@ class _CursorService(Generic[ModelT]):
         collection_path: str,
         model: type[ModelT],
         fixed_params: tuple[tuple[str, str], ...] = (),
+        headers: dict[str, str] | None = None,
     ) -> None:
         self._client = client
         self._collection_path = collection_path
         self._model = model
         self._fixed_params = fixed_params
+        self._headers = headers
 
     def page(self, query: Query | None = None) -> Page[ModelT]:
         """Return one cursor page using immutable query controls."""
         response = self._client._request_response(
             "GET",
             self._collection_path,
-            options=RequestOptions(params=[*self._fixed_params, *(query or Query()).as_params()]),
+            options=RequestOptions(
+                params=[*self._fixed_params, *(query or Query()).as_params()], headers=self._headers
+            ),
         )
         items = decode_model_list(response, self._model)
         return Page(
@@ -1310,91 +1320,161 @@ class TasksService:
             "GET", "/api/v1/config/lifecycle", response_model=LifecycleCapabilities
         )
 
-    def get(self, task_id: TaskId | int) -> Task:
-        """Return a task by numeric ID."""
-        return self._client.request(
-            "GET", f"/api/v1/tasks/{_segment(task_id)}", response_model=Task
-        )
+    def get(self, task_id: TaskId | int | UUID) -> Task:
+        """Return a task by numeric ID or a unique visible match for a saved UUID."""
+        return self._read(task_id, None)
 
-    def cancel(self, task_id: TaskId | int, payload: TaskCancelRequest | None = None) -> Task:
-        """Request cancellation; 202 means cleanup is pending, so use wait() for completion."""
-        return self._client.request(
+    def _read(self, task_id: int | UUID, remaining: Callable[[], float] | None) -> Task:
+        if isinstance(task_id, UUID):
+            response = self._client._request_response(
+                "GET",
+                "/api/v1/tasks",
+                options=RequestOptions(params=discovery_query(task_id).as_params()),
+                remaining_seconds=remaining,
+            )
+            return discovered_task(decode_model_list(response, Task), task_id)
+        response = self._client._request_response(
+            "GET",
+            f"/api/v1/tasks/{_segment(task_id)}",
+            remaining_seconds=remaining,
+        )
+        return decode_model(response, Task)
+
+    def _identity_headers(self, task_identity: UUID | None) -> dict[str, str]:
+        if task_identity is None:
+            return {}
+        return identity_headers(self.lifecycle_capabilities(), task_identity)
+
+    def _download(
+        self,
+        resource: str,
+        task_id: int,
+        write: Callable[[bytes], int],
+        *,
+        task_identity: UUID | None,
+        require_digest: bool,
+    ) -> ArtifactDownload:
+        with task_reference(task_id, task_identity):
+            headers = self._identity_headers(task_identity)
+            headers["Accept-Encoding"] = "identity"
+            with self._client.stream(
+                "GET",
+                f"/api/v1/{resource}/{_segment(task_id)}/output",
+                options=RequestOptions(headers=headers),
+            ) as stream:
+                verifier = _ArtifactVerifier(
+                    stream.status_code, stream.headers, require_digest=require_digest
+                )
+                for chunk in stream.iter_bytes():
+                    verifier.update(chunk)
+                    if write(chunk) != len(chunk):
+                        raise OSError("artifact sink did not accept the complete chunk")
+                return verifier.finish(int(task_id), task_identity)
+
+    def cancel(
+        self,
+        task_id: TaskId | int,
+        payload: TaskCancelRequest | None = None,
+        *,
+        task_identity: UUID | None = None,
+    ) -> Task:
+        """Request cancellation, optionally requiring an atomic UUID match."""
+        task = self._client.request(
             "POST",
             f"/api/v1/tasks/{_segment(task_id)}/cancel",
             json=payload if payload is not None else TaskCancelRequest(),
             response_model=Task,
+            options=RequestOptions(headers=self._identity_headers(task_identity)),
+        )
+        if task_identity is not None and (
+            task.id != task_id or task.task_identity != task_identity
+        ):
+            raise TaskIdentityError(task_id, task_identity)
+        return task
+
+    def acknowledge(self, task_id: TaskId | int, *, task_identity: UUID | None = None) -> None:
+        """Acknowledge one visible terminal task for all readers on supporting servers."""
+        self._client.request(
+            "POST",
+            f"/api/v1/tasks/{_segment(task_id)}/acknowledge",
+            options=RequestOptions(headers=self._identity_headers(task_identity)),
         )
 
-    def events_page(self, task_id: TaskId | int, query: Query | None = None) -> Page[TaskEvent]:
-        """Return one cursor page from a task's event history."""
-        return _CursorService[TaskEvent](
+    def _events_service(
+        self, task_id: TaskId | int, task_identity: UUID | None
+    ) -> _CursorService[TaskEvent]:
+        return _CursorService(
             self._client,
             collection_path=f"/api/v1/tasks/{_segment(task_id)}/events",
             model=TaskEvent,
-        ).page(query)
+            headers=self._identity_headers(task_identity),
+        )
 
-    def events(self, task_id: TaskId | int, query: Query | None = None) -> builtins.list[TaskEvent]:
+    def events_page(
+        self,
+        task_id: TaskId | int,
+        query: Query | None = None,
+        *,
+        task_identity: UUID | None = None,
+    ) -> Page[TaskEvent]:
+        """Return one cursor page from a task's event history."""
+        service = self._events_service(task_id, task_identity)
+        return service.page(query)
+
+    def events(
+        self,
+        task_id: TaskId | int,
+        query: Query | None = None,
+        *,
+        task_identity: UUID | None = None,
+    ) -> builtins.list[TaskEvent]:
         """Return one page from a task's event history as a list."""
-        return builtins.list(self.events_page(task_id, query))
+        service = self._events_service(task_id, task_identity)
+        return service.list(query)
 
     def event_pages(
         self,
         task_id: TaskId | int,
         query: Query | None = None,
         *,
+        task_identity: UUID | None = None,
         max_pages: int = 100,
     ) -> Iterator[Page[TaskEvent]]:
         """Iterate bounded cursor pages from a task's event history."""
-        return _CursorService[TaskEvent](
-            self._client,
-            collection_path=f"/api/v1/tasks/{_segment(task_id)}/events",
-            model=TaskEvent,
-        ).pages(query, max_pages=max_pages)
+        service = self._events_service(task_id, task_identity)
+        return service.pages(query, max_pages=max_pages)
 
     def all_events(
         self,
         task_id: TaskId | int,
         query: Query | None = None,
         *,
+        task_identity: UUID | None = None,
         max_pages: int = 100,
         max_items: int = 10_000,
     ) -> builtins.list[TaskEvent]:
         """Collect a task's events with explicit page and item bounds."""
-        return _CursorService[TaskEvent](
-            self._client,
-            collection_path=f"/api/v1/tasks/{_segment(task_id)}/events",
-            model=TaskEvent,
-        ).all(query, max_pages=max_pages, max_items=max_items)
+        service = self._events_service(task_id, task_identity)
+        return service.all(query, max_pages=max_pages, max_items=max_items)
 
     def wait(
         self,
-        task_id: TaskId | int,
+        task_id: TaskId | int | UUID,
         *,
         task_identity: UUID | None = None,
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
+        max_poll_interval: float | None = None,
     ) -> Task:
-        """Poll until terminal. Pin the supplied or first observed UUID across polls."""
-        _validate_polling(timeout_seconds, poll_interval)
-        deadline = monotonic() + timeout_seconds
+        """Wait by ID or UUID. Set max_poll_interval to back off during inactivity."""
+        wait = TaskWait(task_id, task_identity, timeout_seconds, poll_interval, max_poll_interval)
         while True:
-            try:
-                task = self.get(task_id)
-            except TransportError as error:
-                error.task_id = task_id
-                error.task_identity = task_identity
-                raise
-            if task.id != task_id or (
-                task_identity is not None and task.task_identity != task_identity
-            ):
-                raise TaskIdentityError(task_id, task_identity)
-            task_identity = task.task_identity
-            if task.status.terminal:
+            with task_reference(wait.task_id, wait.identity):
+                task = self._read(wait.task_id, wait.remaining if timeout_seconds else None)
+            delay = wait.observe(task)
+            if delay is None:
                 return task
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise TaskTimeoutError(task_id, task_identity, timeout_seconds)
-            sleep(min(poll_interval, remaining))
+            sleep(delay)
 
 
 class ImportsService:
@@ -1429,37 +1509,51 @@ class ImportsService:
         )
 
     def results_page(
-        self, task_id: TaskId | int, query: Query | None = None
+        self,
+        task_id: TaskId | int,
+        query: Query | None = None,
+        *,
+        task_identity: UUID | None = None,
     ) -> Page[ImportTaskResult]:
         """Return one cursor page of per-entity import outcomes."""
-        return self._results_service(task_id).page(query)
+        service = self._results_service(task_id, task_identity)
+        return service.page(query)
 
     def results(
-        self, task_id: TaskId | int, query: Query | None = None
+        self,
+        task_id: TaskId | int,
+        query: Query | None = None,
+        *,
+        task_identity: UUID | None = None,
     ) -> builtins.list[ImportTaskResult]:
         """Return one page of per-entity import outcomes as a list."""
-        return self._results_service(task_id).list(query)
+        service = self._results_service(task_id, task_identity)
+        return service.list(query)
 
     def result_pages(
         self,
         task_id: TaskId | int,
         query: Query | None = None,
         *,
+        task_identity: UUID | None = None,
         max_pages: int = 100,
     ) -> Iterator[Page[ImportTaskResult]]:
         """Iterate bounded cursor pages of per-entity import outcomes."""
-        return self._results_service(task_id).pages(query, max_pages=max_pages)
+        service = self._results_service(task_id, task_identity)
+        return service.pages(query, max_pages=max_pages)
 
     def all_results(
         self,
         task_id: TaskId | int,
         query: Query | None = None,
         *,
+        task_identity: UUID | None = None,
         max_pages: int = 100,
         max_items: int = 10_000,
     ) -> builtins.list[ImportTaskResult]:
         """Collect import outcomes with explicit page and item bounds."""
-        return self._results_service(task_id).all(query, max_pages=max_pages, max_items=max_items)
+        service = self._results_service(task_id, task_identity)
+        return service.all(query, max_pages=max_pages, max_items=max_items)
 
     # Preserve the existing keyword API while matching all_results()'s bounds.
     def run(  # noqa: PLR0913
@@ -1498,11 +1592,14 @@ class ImportsService:
             results=tuple(self.all_results(task.id, max_pages=max_pages, max_items=max_items)),
         )
 
-    def _results_service(self, task_id: TaskId | int) -> _CursorService[ImportTaskResult]:
+    def _results_service(
+        self, task_id: TaskId | int, task_identity: UUID | None
+    ) -> _CursorService[ImportTaskResult]:
         return _CursorService(
             self._client,
             collection_path=f"/api/v1/imports/{_segment(task_id)}/results",
             model=ImportTaskResult,
+            headers=self._client.tasks._identity_headers(task_identity),
         )
 
 
@@ -1529,10 +1626,12 @@ class ExportsService:
             "GET", f"/api/v1/exports/{_segment(task_id)}", response_model=Task
         )
 
-    def output(self, task_id: TaskId | int) -> ExportOutput:
+    def output(self, task_id: TaskId | int, *, task_identity: UUID | None = None) -> ExportOutput:
         """Return JSON output as a model and rendered output as text."""
         response = self._client._request_response(
-            "GET", f"/api/v1/exports/{_segment(task_id)}/output"
+            "GET",
+            f"/api/v1/exports/{_segment(task_id)}/output",
+            options=RequestOptions(headers=self._client.tasks._identity_headers(task_identity)),
         )
         content_type = decode_content_type(
             response, ExportContentType, default=ExportContentType.JSON
@@ -1542,27 +1641,47 @@ class ExportsService:
         return RenderedExport(content_type=content_type, body=response.text)
 
     @contextmanager
-    def output_stream(self, task_id: TaskId | int) -> Iterator[ResponseStream]:
+    def output_stream(
+        self, task_id: TaskId | int, *, task_identity: UUID | None = None
+    ) -> Iterator[ResponseStream]:
         """Stream export output while keeping the response lifetime bounded."""
-        with self._client.stream("GET", f"/api/v1/exports/{_segment(task_id)}/output") as stream:
+        with self._client.stream(
+            "GET",
+            f"/api/v1/exports/{_segment(task_id)}/output",
+            options=RequestOptions(headers=self._client.tasks._identity_headers(task_identity)),
+        ) as stream:
             yield stream
 
     def download_to(
-        self, task_id: TaskId | int, write: Callable[[bytes], int], *, require_digest: bool = False
+        self,
+        task_id: TaskId | int,
+        write: Callable[[bytes], int],
+        *,
+        task_identity: UUID | None = None,
+        require_digest: bool = False,
     ) -> ArtifactDownload:
         """Stream to a byte-counting sink. Commit the sink only after success."""
-        options = RequestOptions(headers={"Accept-Encoding": "identity"})
-        with self._client.stream(
-            "GET", f"/api/v1/exports/{_segment(task_id)}/output", options=options
-        ) as stream:
-            verifier = _ArtifactVerifier(
-                stream.status_code, stream.headers, require_digest=require_digest
-            )
-            for chunk in stream.iter_bytes():
-                verifier.update(chunk)
-                if write(chunk) != len(chunk):
-                    raise OSError("artifact sink did not accept the complete chunk")
-            return verifier.finish(int(task_id))
+        return self._client.tasks._download(
+            "exports", task_id, write, task_identity=task_identity, require_digest=require_digest
+        )
+
+    def run_to(  # noqa: PLR0913 -- Mirror run() with a sink and optional polling cap.
+        self,
+        payload: ExportRequest,
+        write: Callable[[bytes], int],
+        *,
+        idempotency_key: str | None = None,
+        timeout_seconds: float = 300.0,
+        poll_interval: float = 0.5,
+        max_poll_interval: float | None = None,
+    ) -> ArtifactDownload:
+        """Submit once, await success and stream with mandatory SHA-256 verification."""
+        task = self._submit_and_wait(
+            payload, idempotency_key, timeout_seconds, poll_interval, max_poll_interval
+        )
+        return self.download_to(
+            task.id, write, task_identity=task.task_identity, require_digest=True
+        )
 
     def run(
         self,
@@ -1573,17 +1692,29 @@ class ExportsService:
         poll_interval: float = 0.5,
     ) -> ExportOutput:
         """Submit and await an export, then return its generated output."""
-        _validate_polling(timeout_seconds, poll_interval)
+        task = self._submit_and_wait(payload, idempotency_key, timeout_seconds, poll_interval)
+        return self.output(task.id)
+
+    def _submit_and_wait(
+        self,
+        payload: ExportRequest,
+        idempotency_key: str | None,
+        timeout_seconds: float,
+        poll_interval: float,
+        max_poll_interval: float | None = None,
+    ) -> Task:
+        _validate_polling(timeout_seconds, poll_interval, max_poll_interval)
         submitted = self.submit(payload, idempotency_key=idempotency_key)
         task = self._client.tasks.wait(
             submitted.id,
             task_identity=submitted.task_identity,
             timeout_seconds=timeout_seconds,
             poll_interval=poll_interval,
+            max_poll_interval=max_poll_interval,
         )
         if not task.status.successful:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)
-        return self.output(task.id)
+        return task
 
 
 def _model_list(client: Client, path: str, model: type[ModelT]) -> builtins.list[ModelT]:
@@ -2260,27 +2391,46 @@ class BackupsService:
             "GET", f"/api/v1/backups/{_segment(task_id)}", response_model=Task
         )
 
-    def output(self, task_id: TaskId | int) -> wire.BackupDocument:
+    def output(
+        self, task_id: TaskId | int, *, task_identity: UUID | None = None
+    ) -> wire.BackupDocument:
         return self._client.request(
-            "GET", f"/api/v1/backups/{_segment(task_id)}/output", response_model=wire.BackupDocument
+            "GET",
+            f"/api/v1/backups/{_segment(task_id)}/output",
+            options=RequestOptions(headers=self._client.tasks._identity_headers(task_identity)),
+            response_model=wire.BackupDocument,
         )
 
     def download_to(
-        self, task_id: TaskId | int, write: Callable[[bytes], int], *, require_digest: bool = True
+        self,
+        task_id: TaskId | int,
+        write: Callable[[bytes], int],
+        *,
+        task_identity: UUID | None = None,
+        require_digest: bool = True,
     ) -> ArtifactDownload:
         """Stream to a byte-counting sink. Commit the sink only after success."""
-        options = RequestOptions(headers={"Accept-Encoding": "identity"})
-        with self._client.stream(
-            "GET", f"/api/v1/backups/{_segment(task_id)}/output", options=options
-        ) as stream:
-            verifier = _ArtifactVerifier(
-                stream.status_code, stream.headers, require_digest=require_digest
-            )
-            for chunk in stream.iter_bytes():
-                verifier.update(chunk)
-                if write(chunk) != len(chunk):
-                    raise OSError("artifact sink did not accept the complete chunk")
-            return verifier.finish(int(task_id))
+        return self._client.tasks._download(
+            "backups", task_id, write, task_identity=task_identity, require_digest=require_digest
+        )
+
+    def run_to(  # noqa: PLR0913 -- Mirror run() with a sink and optional polling cap.
+        self,
+        write: Callable[[bytes], int],
+        payload: BackupRequest | None = None,
+        *,
+        idempotency_key: str | None = None,
+        timeout_seconds: float = 300.0,
+        poll_interval: float = 0.5,
+        max_poll_interval: float | None = None,
+    ) -> ArtifactDownload:
+        """Submit once, await success and stream with mandatory SHA-256 verification."""
+        task = self._submit_and_wait(
+            payload, idempotency_key, timeout_seconds, poll_interval, max_poll_interval
+        )
+        return self.download_to(
+            task.id, write, task_identity=task.task_identity, require_digest=True
+        )
 
     def run(
         self,
@@ -2290,17 +2440,29 @@ class BackupsService:
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
     ) -> wire.BackupDocument:
-        _validate_polling(timeout_seconds, poll_interval)
+        task = self._submit_and_wait(payload, idempotency_key, timeout_seconds, poll_interval)
+        return self.output(task.id)
+
+    def _submit_and_wait(
+        self,
+        payload: BackupRequest | None,
+        idempotency_key: str | None,
+        timeout_seconds: float,
+        poll_interval: float,
+        max_poll_interval: float | None = None,
+    ) -> Task:
+        _validate_polling(timeout_seconds, poll_interval, max_poll_interval)
         submitted = self.submit(payload, idempotency_key=idempotency_key)
         task = self._client.tasks.wait(
             submitted.id,
             task_identity=submitted.task_identity,
             timeout_seconds=timeout_seconds,
             poll_interval=poll_interval,
+            max_poll_interval=max_poll_interval,
         )
         if task.status is not TaskStatus.SUCCEEDED:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)
-        return self.output(task.id)
+        return task
 
 
 class RestoresService:
@@ -2369,13 +2531,6 @@ class RestoresService:
 
 def _conditional_options(if_match: str | None) -> RequestOptions:
     return RequestOptions(headers={"If-Match": if_match} if if_match is not None else None)
-
-
-def _validate_polling(timeout_seconds: float, poll_interval: float) -> None:
-    if not isfinite(timeout_seconds) or timeout_seconds < 0:
-        raise ValueError("timeout_seconds must be finite and non-negative")
-    if not isfinite(poll_interval) or poll_interval <= 0:
-        raise ValueError("poll_interval must be finite and greater than 0")
 
 
 class SettingsService:

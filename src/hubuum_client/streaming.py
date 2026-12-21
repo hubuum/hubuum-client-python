@@ -6,9 +6,10 @@ import base64
 import hashlib
 import re
 from collections.abc import AsyncIterator, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import Generic, TypeVar
+from uuid import UUID
 
 import httpx
 from pydantic import TypeAdapter
@@ -127,6 +128,7 @@ class ArtifactDownload:
     byte_count: int
     content_length: int | None
     verified_sha256: str | None
+    task_identity: UUID | None = field(default=None, repr=False)
 
 
 def _digest(value: str, pattern: str) -> bytes:
@@ -182,11 +184,15 @@ class _ArtifactVerifier:
         if self.expected is not None:
             self.hasher.update(chunk)
 
-    def finish(self, task_id: int) -> ArtifactDownload:
+    def finish(self, task_id: int, task_identity: UUID | None = None) -> ArtifactDownload:
         if self.length is not None and self.length != self.size:
             raise ArtifactIntegrityError("Truncated artifact")
         if self.expected is not None and self.expected != self.hasher.digest():
             raise ArtifactIntegrityError("Artifact SHA-256 mismatch")
         return ArtifactDownload(
-            task_id, self.size, self.length, self.expected.hex() if self.expected else None
+            task_id,
+            self.size,
+            self.length,
+            self.expected.hex() if self.expected else None,
+            task_identity,
         )

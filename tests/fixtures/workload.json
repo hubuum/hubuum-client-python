@@ -14,7 +14,7 @@
     "kind": "archive_query",
     "status": "waiting",
     "created_at": "2026-12-01T09:00:00Z",
-    "execution_deadline_at": "2026-12-03T09:00:00Z",
+    "execution_deadline_at": "2026-12-03T09:00:00",
     "unattempted_items": 0,
     "progress": {
       "total_items": 0,

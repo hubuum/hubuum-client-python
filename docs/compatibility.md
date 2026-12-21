@@ -224,7 +224,20 @@ means the extension is unavailable. Other errors remain visible. Refresh
 discovery after changing credentials or policy. Missing or unfamiliar actions
 are unknown. Only `available` indicates support, and the operation checks
 permission again. Use UUID filters only when task discovery is available.
-Check the UUID on the returned task before acting on its numeric ID.
+The UUID lookup checks the returned task identity. A guarded action also
+requires `task_identity_precondition` to be `available`. Missing or unknown
+support raises `ConfigurationError` and HTTP errors propagate. Older servers
+may ignore `X-Hubuum-Expected-Task-Identity`. The client never retries a
+guarded action without that header. Bare numeric calls and the buffered
+`run` helpers retain their existing numeric result retrieval. For a guarded
+download use `run_to` or supply the UUID to `download_to`. On a server
+without task UUIDs, `run_to` still verifies the digest.
+
+Legacy task timestamps without an offset represent UTC. Convenience models
+now expose those fields as aware UTC datetimes, including event and import
+result creation times and output expiration times. Update comparisons with
+naive datetimes to use aware values.
+
 Use the convenience services for Project 3 tasks. Generated operations still
 use the pinned release's closed set of task kinds and statuses.
 

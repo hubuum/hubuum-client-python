@@ -85,8 +85,12 @@ class ArtifactIntegrityError(HubuumError):
 class TaskIdentityError(HubuumError):
     """The numeric task ID no longer resolves to the expected task."""
 
-    def __init__(self, task_id: int, task_identity: UUID | None) -> None:
-        super().__init__(f"task {task_id} no longer matches the expected task reference")
+    def __init__(self, task_id: int | None, task_identity: UUID | None) -> None:
+        super().__init__(
+            "no unique visible task matches the expected task reference"
+            if task_id is None
+            else f"task {task_id} no longer matches the expected task reference"
+        )
         self.task_id = task_id
         self.task_identity = task_identity
 
@@ -94,8 +98,9 @@ class TaskIdentityError(HubuumError):
 class TaskTimeoutError(HubuumError, TimeoutError):
     """The local wait ended. Use the saved reference to inspect the task."""
 
-    def __init__(self, task_id: int, task_identity: UUID | None, seconds: float) -> None:
-        super().__init__(f"task {task_id} did not finish within {seconds} seconds")
+    def __init__(self, task_id: int | None, task_identity: UUID | None, seconds: float) -> None:
+        label = "task" if task_id is None else f"task {task_id}"
+        super().__init__(f"{label} did not finish within {seconds} seconds")
         self.task_id = task_id
         self.task_identity = task_identity
 

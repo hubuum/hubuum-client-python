@@ -16,9 +16,21 @@ All notable changes to this project are documented here. The format follows
 - Check task UUIDs during polling and retain the task reference on disconnect.
 - Stream exports and backups into a sink with byte count and SHA-256 checks.
   Treat a failed or interrupted transfer as incomplete.
+- Resume task waits by UUID, optionally adapt polling to progress, and
+  stream new exports or backups with `run_to` and mandatory SHA-256 checks.
+- Guard cancellation, acknowledgement, events, import results and output
+  retrieval with the expected UUID on supporting servers.
+
+### Changed
+
+- **Breaking**. Convenience task models now expose legacy offset-free times
+  as aware UTC datetimes. Use aware values for comparisons, including task
+  event and import result times and artifact expiration.
 
 ### Fixed
 
+- Bound polling requests by the remaining wait budget and stop before a
+  new status request when the deadline has passed.
 - Interrupted HTTP byte streams now raise `TransportError` without exposing
   the underlying HTTP request. Catch `TransportError` for interrupted reads.
 

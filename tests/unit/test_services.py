@@ -10,7 +10,7 @@ from typing import Any, TypedDict, TypeVar
 import httpx
 import pytest
 
-import hubuum_client.async_services as async_services_module
+import hubuum_client._tasks as task_polling
 import hubuum_client.services as services_module
 from hubuum_client import (
     AsyncClient,
@@ -1124,22 +1124,25 @@ def test_sync_task_wait_times_out_after_a_nonterminal_response() -> None:
 def test_sync_task_wait_caps_sleep_to_remaining_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = 0
     sleeps: list[float] = []
-    clock = iter((10.0, 10.75))
+    clock = iter((10.0, 10.0, 10.75, 11.0))
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         return httpx.Response(200, json=_task_json("queued" if calls == 1 else "succeeded"))
 
-    monkeypatch.setattr(services_module, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(task_polling, "monotonic", lambda: next(clock))
     monkeypatch.setattr(services_module, "sleep", sleeps.append)
 
-    with Client(
-        "https://hubuum.test", token="token", transport=httpx.MockTransport(handler)
-    ) as client:
-        task = client.tasks.wait(40, timeout_seconds=1.0, poll_interval=5.0)
+    with (
+        Client(
+            "https://hubuum.test", token="token", transport=httpx.MockTransport(handler)
+        ) as client,
+        pytest.raises(TimeoutError, match="did not finish"),
+    ):
+        client.tasks.wait(40, timeout_seconds=1.0, poll_interval=5.0)
 
-    assert task.status.value == "succeeded"
+    assert calls == 1
     assert sleeps == [0.25]
 
 
@@ -1148,7 +1151,7 @@ async def test_async_task_wait_caps_sleep_to_remaining_timeout(
 ) -> None:
     calls = 0
     sleeps: list[float] = []
-    clock = iter((20.0, 20.25))
+    clock = iter((20.0, 20.0, 20.25, 20.5))
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
@@ -1158,15 +1161,16 @@ async def test_async_task_wait_caps_sleep_to_remaining_timeout(
     async def record_sleep(delay: float) -> None:
         sleeps.append(delay)
 
-    monkeypatch.setattr(async_services_module, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(task_polling, "monotonic", lambda: next(clock))
     monkeypatch.setattr(asyncio, "sleep", record_sleep)
 
     async with AsyncClient(
         "https://hubuum.test", token="token", transport=httpx.MockTransport(handler)
     ) as client:
-        task = await client.tasks.wait(40, timeout_seconds=0.5, poll_interval=5.0)
+        with pytest.raises(TimeoutError, match="did not finish"):
+            await client.tasks.wait(40, timeout_seconds=0.5, poll_interval=5.0)
 
-    assert task.status.value == "succeeded"
+    assert calls == 1
     assert sleeps == [0.25]
 
 

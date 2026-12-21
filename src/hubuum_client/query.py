@@ -197,6 +197,7 @@ class TaskQuery(Query):
     backup_include_history: bool | None = None
     output_state: TaskOutputDiscoveryState | None = None
     task_identity: UUID | None = None
+    acknowledged: bool | None = None
 
     def as_params(self) -> list[tuple[str, QueryValue | None]]:
         params = Query.as_params(self)
