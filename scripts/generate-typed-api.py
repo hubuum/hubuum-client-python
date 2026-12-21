@@ -25,6 +25,11 @@ ROOT = Path(__file__).resolve().parents[1]
 DESTINATION = ROOT / "src/hubuum_client/api"
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 MAX_ARGUMENTS = 5
+# Both routes lose the leading task ID when using the default naming convention.
+METHOD_NAMES = {
+    "postApiV1TasksAcknowledge": "post_acknowledge_bulk",
+    "postApiV1TasksByTaskIdAcknowledge": "post_acknowledge",
+}
 SEARCH_EVENTS = {
     "get": {
         "started": "UnifiedSearchStartedEvent",
@@ -380,6 +385,13 @@ def operation_name(method: str, path: str, prefix: str) -> str:
     return method + "_" + "_".join(parts)
 
 
+def path_is_uuid(document: dict[str, Any], schema: dict[str, Any]) -> bool:
+    ref = schema.get("$ref", "")
+    if ref.startswith("#/components/schemas/"):
+        schema = document["components"]["schemas"][ref.rsplit("/", 1)[1]]
+    return annotation(schema) == "UUID"
+
+
 def generate_services(  # noqa: PLR0912, PLR0915 -- One pass keeps both runtime declarations identical.
     document: dict[str, Any],
 ) -> dict[str, str]:
@@ -447,7 +459,12 @@ from . import models
             )
         for method, path, op in operations:
             operation_id = op["operationId"]
-            name = operation_name(method, path, prefix)
+            # Admin also owns lifecycle receipts outside /admin. Preserve the
+            # original namespace for all existing administrator operations.
+            root = (
+                "/api/v1/admin" if tag == "admin" and path.startswith("/api/v1/admin/") else prefix
+            )
+            name = METHOD_NAMES.get(operation_id) or operation_name(method, path, root)
             if path.endswith("/"):
                 name += "_objects"
             if name in used:
@@ -462,7 +479,7 @@ from . import models
             for parameter in path_args:
                 wire_name = parameter["name"]
                 value = identifier(wire_name)
-                if annotation(parameter["schema"]) == "UUID":
+                if path_is_uuid(document, parameter["schema"]):
                     value = f"uuid_path({value})"
                 path_values[wire_name] = value
             path_dict = "{" + ", ".join(f"{k!r}: {v}" for k, v in path_values.items()) + "}"

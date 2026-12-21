@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from functools import cached_property
 from threading import Lock
@@ -22,6 +22,7 @@ from ._interactions import (
 from ._sessions import SessionState, validate_client_id
 from ._transport import (
     authentication_browser_origin,
+    bounded_timeout,
     decode_json,
     decode_model,
     form_body,
@@ -31,6 +32,7 @@ from ._transport import (
     raise_api_error,
     redact_text,
     sensitive_request_values,
+    stream_read_error,
     validate_relative_path,
 )
 from .errors import AuthenticationInteractionError, TransportError
@@ -510,7 +512,7 @@ class Client:
         # Do not chain an HTTPX exception retaining secret-bearing requests.
         raise transport_error
 
-    def _request_response(
+    def _request_response(  # noqa: PLR0913 -- Polling applies a separate per-request budget.
         self,
         method: str,
         path: str,
@@ -518,6 +520,7 @@ class Client:
         json: BaseModel | Mapping[str, Any] | list[Any] | None = None,
         options: RequestOptions | None = None,
         accepted_statuses: frozenset[int] = frozenset(),
+        remaining_seconds: Callable[[], float] | None = None,
     ) -> httpx.Response:
         if options is None or options.authenticated:
             self._ensure_session()
@@ -527,6 +530,8 @@ class Client:
             json=json,
             options=options,
         )
+        if remaining_seconds is not None:
+            request.extensions["timeout"] = bounded_timeout(self._http.timeout, remaining_seconds())
         response = self._send_request(request, request_body, stream=False)
         if response.status_code not in accepted_statuses:
             raise_api_error(response)
@@ -550,11 +555,16 @@ class Client:
         )
         response = self._send_request(request, request_body, stream=True)
         if not response.is_success:
-            response.read()
+            failure = None
             try:
-                raise_api_error(response)
+                response.read()
+            except httpx.HTTPError:
+                failure = stream_read_error(response)
             finally:
                 response.close()
+            if failure is not None:
+                raise failure
+            raise_api_error(response)
         return response
 
 

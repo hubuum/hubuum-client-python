@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from asyncio import Lock
-from collections.abc import AsyncIterator, Mapping
+from asyncio import Lock, timeout
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from functools import cached_property
 from time import monotonic
@@ -22,6 +22,7 @@ from ._interactions import (
 from ._sessions import SessionState, validate_client_id
 from ._transport import (
     authentication_browser_origin,
+    bounded_timeout,
     decode_json,
     decode_model,
     form_body,
@@ -31,6 +32,7 @@ from ._transport import (
     raise_api_error,
     redact_text,
     sensitive_request_values,
+    stream_read_error,
     validate_relative_path,
 )
 from .errors import AuthenticationInteractionError, TransportError
@@ -510,7 +512,7 @@ class AsyncClient:
         # Do not chain an HTTPX exception retaining secret-bearing requests.
         raise transport_error
 
-    async def _request_response(
+    async def _request_response(  # noqa: PLR0913 -- Polling applies a separate per-request budget.
         self,
         method: str,
         path: str,
@@ -518,6 +520,7 @@ class AsyncClient:
         json: BaseModel | Mapping[str, Any] | list[Any] | None = None,
         options: RequestOptions | None = None,
         accepted_statuses: frozenset[int] = frozenset(),
+        remaining_seconds: Callable[[], float] | None = None,
     ) -> httpx.Response:
         if options is None or options.authenticated:
             await self._ensure_session()
@@ -527,7 +530,13 @@ class AsyncClient:
             json=json,
             options=options,
         )
-        response = await self._send_request(request, request_body, stream=False)
+        if remaining_seconds is not None:
+            seconds = remaining_seconds()
+            request.extensions["timeout"] = bounded_timeout(self._http.timeout, seconds)
+            async with timeout(seconds):
+                response = await self._send_request(request, request_body, stream=False)
+        else:
+            response = await self._send_request(request, request_body, stream=False)
         if response.status_code not in accepted_statuses:
             raise_api_error(response)
         return response
@@ -550,11 +559,16 @@ class AsyncClient:
         )
         response = await self._send_request(request, request_body, stream=True)
         if not response.is_success:
-            await response.aread()
+            failure = None
             try:
-                raise_api_error(response)
+                await response.aread()
+            except httpx.HTTPError:
+                failure = stream_read_error(response)
             finally:
                 await response.aclose()
+            if failure is not None:
+                raise failure
+            raise_api_error(response)
         return response
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import urllib.request
@@ -97,3 +98,47 @@ def test_contract_script_rejects_non_https_remote_source() -> None:
 
     assert result.returncode == 1
     assert "existing local file or an absolute HTTPS URL" in result.stderr
+
+
+def test_candidate_routes_preserve_pinned_operation_names() -> None:
+    root = Path(__file__).parents[2]
+    generator = run_path(str(root / "scripts" / "generate-typed-api.py"))
+    document = json.loads((root / "docs/openapi.json").read_text())
+    pinned = json.loads((root / "src/hubuum_client/api/operations.json").read_text())
+    document["components"]["schemas"]["TaskIdentity"] = {"type": "string", "format": "uuid"}
+    for path, tag, operation_id in (
+        ("/api/v1/tasks/acknowledge", "tasks", "postApiV1TasksAcknowledge"),
+        ("/api/v1/tasks/{task_id}/acknowledge", "tasks", "postApiV1TasksByTaskIdAcknowledge"),
+        (
+            "/api/v1/lifecycle-receipts/{receipt_uuid}",
+            "admin",
+            "getApiV1LifecycleReceiptsByReceiptUuid",
+        ),
+        (
+            "/api/v1/archive-queries/{task_identity}/output",
+            "history",
+            "getApiV1ArchiveQueriesByTaskIdentityOutput",
+        ),
+    ):
+        method = "post" if tag == "tasks" else "get"
+        operation: dict[str, object] = {
+            "operationId": operation_id,
+            "tags": [tag],
+            "responses": {"204": {}},
+        }
+        if "{task_identity}" in path:
+            operation["parameters"] = [
+                {
+                    "name": "task_identity",
+                    "in": "path",
+                    "schema": {"$ref": "#/components/schemas/TaskIdentity"},
+                }
+            ]
+        document["paths"][path] = {method: operation}
+    output = generator["generate_services"](document)
+    generated = json.loads(output["operations.json"])
+    assert {key: generated[key] for key in pinned} == pinned
+    assert generated["postApiV1TasksAcknowledge"]["method"] == "post_acknowledge_bulk"
+    assert generated["postApiV1TasksByTaskIdAcknowledge"]["method"] == "post_acknowledge"
+    for filename in ("services.py", "async_services.py"):
+        assert "uuid_path(task_identity)" in output[filename]

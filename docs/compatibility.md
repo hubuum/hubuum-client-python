@@ -214,3 +214,58 @@ The contract is implemented in [server PR #584](https://github.com/hubuum/hubuum
 supported string-enum values to plain-text explanations. Client interfaces can
 display this server-provided help without hard-coding setting names; unfamiliar
 annotations remain available in the schema dictionary.
+
+## Project 3 preview
+
+The release target stays at v0.0.25. These convenience APIs also read the
+[Project 3 task contract](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/docs/task_api.md).
+Check lifecycle capabilities with the current credential. A 404 on discovery
+means the extension is unavailable. Other errors remain visible. Refresh
+discovery after changing credentials or policy. Missing or unfamiliar actions
+are unknown. Only `available` indicates support, and the operation checks
+permission again. Use UUID filters only when task discovery is available.
+The UUID lookup checks the returned task identity. A guarded action also
+requires `task_identity_precondition` to be `available`. Missing or unknown
+support raises `ConfigurationError` and HTTP errors propagate. Older servers
+may ignore `X-Hubuum-Expected-Task-Identity`. The client never retries a
+guarded action without that header. The `run` and `run_to` helpers guard automatic result
+retrieval whenever the task has a UUID. If an intermediate preview server
+returns UUIDs without advertising this capability, upgrade it before using
+these helpers. The submitted task may already have completed. Check its
+status before retrying. Bare numeric reads and servers without task UUIDs
+retain numeric lookup. `run_to` still verifies the digest.
+
+Legacy task timestamps without an offset represent UTC. Convenience models
+now expose those fields as aware UTC datetimes, including event and import
+result creation times and output expiration times. Update comparisons with
+naive datetimes to use aware values.
+
+Use the convenience services for Project 3 tasks. Generated operations still
+use the pinned release's closed set of task kinds and statuses.
+
+The receipt fixtures in `tests/fixtures/task_submission_outcomes.json` are from
+[the server tests](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/tests/fixtures/lifecycle/task_submission_outcomes.json).
+A 409 can mean a changed payload, a reserved key or a legacy submission whose
+original request cannot be verified (`legacy_request_unverifiable`). A 410
+with `task_details_expired` recognizes an earlier submission. Keep the original
+key and payload. A new key requests new effects.
+
+`APIError.workload_reason` recognizes documented combinations of status and
+reason. For other combinations, inspect `status_code` and `reason`. The server
+can omit `retryable` and `Retry-After`. A 429 with
+`task_capacity_cumulative_work` requires a smaller request or an administrator
+policy change. A 503 for identity or reconciliation may need operator action.
+Use retry hints only when replay is safe.
+
+Use the original response bytes for verification. The project server sends
+`Content-Digest` with SHA-256. Legacy backup headers are also checked. Older
+exports can omit the digest. Without one, completion means EOF and any
+advertised length check passed. Check the task's output availability and expiry
+before downloading. Access is checked again on download. Start from byte zero
+after failure, using a fresh sink. No partial response or range resume is supported.
+
+The [project backup writer](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/docs/backup-restore.md)
+produces format 12. The SDK preserves the history sections, including
+`export_artifacts`, as opaque JSON in buffered reads. Save the original bytes
+with `backups.download_to` for recovery and use a restore server that accepts
+format 12. The pinned v0.0.25 recovery suite exercises format 10.

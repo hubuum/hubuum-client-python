@@ -1818,6 +1818,14 @@ class ImportRequest(_ImportModel):
         return value
 
 
+def _task_timestamp(value: datetime) -> datetime:
+    """Legacy task timestamps without an offset represent UTC on the wire."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+_TaskTimestamp = Annotated[datetime, AfterValidator(_task_timestamp)]
+
+
 class ImportTaskResult(HubuumModel):
     """Outcome for one entity processed by an import task."""
 
@@ -1826,7 +1834,7 @@ class ImportTaskResult(HubuumModel):
     entity_kind: str
     action: str
     outcome: str
-    created_at: datetime
+    created_at: _TaskTimestamp
     identifier: str | None = None
     item_ref: str | None = None
     error: str | None = Field(default=None, repr=False)
@@ -2158,12 +2166,83 @@ class MeResponse(HubuumModel):
     token: CurrentTokenMetadata
 
 
+class LifecycleAvailability(StrEnum):
+    AVAILABLE = "available"
+    DISABLED = "disabled"
+    UNCONFIGURED = "unconfigured"
+    UNSUPPORTED = "unsupported"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        return cls.UNKNOWN if isinstance(value, str) else None
+
+
+class ArchiveQueryModes(HubuumModel):
+    exact_version: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    as_of: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    timeline: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    predicate: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+
+
+class HistoryManagementCapabilities(HubuumModel):
+    list_policies: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    list_warm_filesystems: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    preview_warm_migration: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    run_warm_migration: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    inspect: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    preview_policy: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    apply_policy: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    manage_holds: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    size_accounting: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    run_hot_expiry: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    max_request_bytes: int | None = Field(default=None, ge=0, strict=True)
+    max_preview_rows: int | None = Field(default=None, ge=0, strict=True)
+    max_preview_samples: int | None = Field(default=None, ge=0, strict=True)
+    preview_lifetime_seconds: int | None = Field(default=None, ge=0, strict=True)
+    warm_filesystem_configured: bool | None = Field(default=None, strict=True)
+    warm_filesystem_readers: int | None = Field(default=None, ge=0, strict=True)
+    cold_retrieval: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+
+
+class LifecycleCapabilities(HubuumModel):
+    """Credential-scoped discovery. Absent administrative fields grant no access."""
+
+    task_discovery: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    task_identity_precondition: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    archive_queries: ArchiveQueryModes = Field(default_factory=ArchiveQueryModes)
+    history_management: HistoryManagementCapabilities | None = None
+    erasure_receipt: LifecycleAvailability | None = None
+    archive_catalog_preview: LifecycleAvailability | None = None
+
+
+class TaskObservation(HubuumModel):
+    """Persisted activity. Treat unfamiliar phases and reasons as informational."""
+
+    phase: str
+    updated_at: AwareDatetime
+    wait_reason: str | None = None
+    wait_operation: str | None = None
+
+
+class ArchiveResult(HubuumModel):
+    state: Literal["available", "expired", "not_produced", "unknown"]
+    expires_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_window(self) -> Self:
+        if (self.state in {"available", "expired"}) != (self.expires_at is not None):
+            raise ValueError("available and expired archive results require a deadline")
+        return self
+
+
 class TaskStatus(StrEnum):
     """Lifecycle state reported for an asynchronous Hubuum task."""
 
     QUEUED = "queued"
     VALIDATING = "validating"
     RUNNING = "running"
+    WAITING = "waiting"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     PARTIALLY_SUCCEEDED = "partially_succeeded"
@@ -2195,6 +2274,16 @@ class TaskKind(StrEnum):
     REMOTE_CALL = "remote_call"
     SCHEMA_VALIDATION = "schema_validation"
     SCHEMA_PROFILING = "schema_profiling"
+    ARCHIVE_QUERY = "archive_query"
+    HISTORY_EXPIRY = "history_expiry"
+
+
+class ExpiredTaskReceipt(HubuumModel):
+    """Deduplication deadline, independent of any output availability window."""
+
+    task_identity: UUID = Field(repr=False)
+    kind: TaskKind
+    expires_at: AwareDatetime | None = None
 
 
 class TaskRemoteSideEffectState(StrEnum):
@@ -2219,10 +2308,20 @@ class TaskProgress(HubuumModel):
     processed_items: int
     success_items: int
     failed_items: int
+    observation: TaskObservation | None = None
+
+    @property
+    def known_total(self) -> int | None:
+        """Logical items when the total is usable as a denominator."""
+        if self.total_items > 0 and self.total_items >= self.processed_items:
+            return self.total_items
+        return None
 
 
 class TaskLinks(HubuumModel):
     """Server-provided relative links associated with a task."""
+
+    archive_output: str | None = Field(default=None, repr=False)
 
     task: str
     events: str
@@ -2339,7 +2438,7 @@ class ExportTaskDetails(HubuumModel):
     output_available: bool
     output_expired: bool
     output_content_type: str | None = None
-    output_expires_at: datetime | None = None
+    output_expires_at: _TaskTimestamp | None = None
     retained: RetainedExportDetails | None = None
     template_name: str | None = None
     truncated: bool | None = None
@@ -2358,7 +2457,7 @@ class BackupTaskDetails(HubuumModel):
     output_expired: bool
     retained: RetainedBackupDetails | None = None
     byte_size: int | None = None
-    output_expires_at: datetime | None = None
+    output_expires_at: _TaskTimestamp | None = None
     sha256: str | None = None
 
 
@@ -2377,19 +2476,23 @@ class TaskDetails(HubuumModel):
 class Task(HubuumModel):
     """Generic asynchronous task with typed progress, links, and details."""
 
+    task_identity: UUID | None = Field(default=None, repr=False)
+    archive_result: ArchiveResult | None = None
+    acknowledged: bool | None = None
+
     id: TaskId
     kind: TaskKind
     status: TaskStatus
-    created_at: datetime
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    created_at: _TaskTimestamp
+    started_at: _TaskTimestamp | None = None
+    finished_at: _TaskTimestamp | None = None
     submitted_by: PrincipalId | None = None
     summary: str | None = Field(default=None, repr=False)
-    request_redacted_at: datetime | None = None
-    cancel_requested_at: datetime | None = None
+    request_redacted_at: _TaskTimestamp | None = None
+    cancel_requested_at: _TaskTimestamp | None = None
     cancel_requested_by: PrincipalId | None = None
     cancel_reason: str | None = Field(default=None, repr=False)
-    execution_deadline_at: datetime | None = None
+    execution_deadline_at: _TaskTimestamp | None = None
     remote_side_effect_state: TaskRemoteSideEffectState | None = None
     terminal_reason: str | None = Field(default=None, repr=False)
     unattempted_items: int = 0
@@ -2405,7 +2508,7 @@ class TaskEvent(HubuumModel):
     task_id: TaskId
     event_type: str
     message: str
-    created_at: datetime
+    created_at: _TaskTimestamp
     provenance: Provenance
     data: JsonValue | None = Field(default=None, repr=False)
 

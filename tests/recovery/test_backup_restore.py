@@ -143,13 +143,19 @@ def _sync_roundtrip(stack: RecoveryStack, *, include_history: bool | None = None
         )
         nullable = objects.patch_data(nullable.id, [{"op": "replace", "path": "", "value": None}])
         assert nullable.data is None
-        backup = client.backups.run(
+        submitted = client.backups.submit(
             BackupRequest()
             if include_history is None
             else BackupRequest(include_history=include_history),
-            timeout_seconds=90,
-            poll_interval=0.2,
+            idempotency_key=prefix,
         )
+        task = client.tasks.wait(submitted.id, timeout_seconds=90, poll_interval=0.2)
+        assert task.details is not None
+        assert task.details.backup is not None
+        downloaded = client.backups.download_to(task.id, len)
+        assert downloaded.verified_sha256 == task.details.backup.sha256
+        assert downloaded.byte_count == task.details.backup.byte_size
+        backup = client.backups.output(task.id)
         assert backup.backup_version == 10
         assert (backup.history is not None) is (include_history is not False)
         objects.update(original.id, ObjectUpdate(data={"phase": "after"}))
@@ -231,13 +237,23 @@ async def _async_roundtrip(stack: RecoveryStack, *, include_history: bool | None
             nullable.id, [{"op": "replace", "path": "", "value": None}]
         )
         assert nullable.data is None
-        backup = await client.backups.run(
+        submitted = await client.backups.submit(
             BackupRequest()
             if include_history is None
             else BackupRequest(include_history=include_history),
-            timeout_seconds=90,
-            poll_interval=0.2,
+            idempotency_key=prefix,
         )
+        task = await client.tasks.wait(submitted.id, timeout_seconds=90, poll_interval=0.2)
+        assert task.details is not None
+        assert task.details.backup is not None
+
+        async def count(data: bytes) -> int:
+            return len(data)
+
+        downloaded = await client.backups.download_to(task.id, count)
+        assert downloaded.verified_sha256 == task.details.backup.sha256
+        assert downloaded.byte_count == task.details.backup.byte_size
+        backup = await client.backups.output(task.id)
         assert backup.backup_version == 10
         assert (backup.history is not None) is (include_history is not False)
         await objects.update(original.id, ObjectUpdate(data={"phase": "after"}))

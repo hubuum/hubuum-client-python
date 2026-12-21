@@ -297,6 +297,12 @@ See the [route-to-method table](typed-operations.md) for the full surface.
 
 ::: hubuum_client.TaskUnsuccessfulError
 
+::: hubuum_client.TaskIdentityError
+
+::: hubuum_client.TaskTimeoutError
+
+::: hubuum_client.ArtifactIntegrityError
+
 ::: hubuum_client.PreconditionFailedError
 
 ## Credential approvals
@@ -338,6 +344,24 @@ See the [route-to-method table](typed-operations.md) for the full surface.
 ## Task discovery
 
 ::: hubuum_client.TaskQuery
+
+::: hubuum_client.LifecycleCapabilities
+
+::: hubuum_client.LifecycleAvailability
+
+::: hubuum_client.HistoryManagementCapabilities
+
+::: hubuum_client.ArchiveQueryModes
+
+::: hubuum_client.ArchiveResult
+
+::: hubuum_client.TaskObservation
+
+::: hubuum_client.WorkloadReason
+
+::: hubuum_client.ExpiredTaskReceipt
+
+::: hubuum_client.ArtifactDownload
 
 ::: hubuum_client.RetainedImportDetails
 

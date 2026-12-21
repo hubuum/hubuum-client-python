@@ -157,6 +157,26 @@ async def test_export_template_lifecycle(
             typed_client.export_templates.run(created.id, timeout_seconds=90, poll_interval=0.2)
         )
         assert result.body == "workflow-output"
+        submitted = await resolve(typed_client.export_templates.submit(created.id))
+        task = await resolve(
+            typed_client.tasks.wait(submitted.id, timeout_seconds=90, poll_interval=0.2)
+        )
+        chunks = bytearray()
+
+        def write(data: bytes) -> int:
+            chunks.extend(data)
+            return len(data)
+
+        async def async_write(data: bytes) -> int:
+            return write(data)
+
+        download = await resolve(
+            typed_client.exports.download_to(
+                task.id, async_write if isinstance(typed_client, AsyncClient) else write
+            )
+        )
+        assert bytes(chunks) == b"workflow-output"
+        assert download.byte_count == len(chunks)
         assert len(await resolve(history.all(Query().limit(1)))) >= 2
         assert (await resolve(history.as_of(at))).description == "Reusable output"
         assert await resolve(

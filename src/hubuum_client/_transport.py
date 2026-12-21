@@ -29,6 +29,7 @@ from .errors import (
     PreconditionFailedError,
     RateLimitError,
     ReauthenticationRequiredError,
+    TransportError,
 )
 from .models import APIModel, APIResponse, ServerEvent, _api_json_default
 from .options import OpenAPIOptions, Params
@@ -341,6 +342,13 @@ def safe_response_url(response: httpx.Response) -> str:
     return str(response.request.url.copy_with(query=None, fragment=None))
 
 
+def stream_read_error(response: httpx.Response) -> TransportError:
+    """Do not expose HTTPX exceptions containing the original request."""
+    return TransportError(
+        response.request.method, safe_response_url(response), "Response stream interrupted"
+    )
+
+
 def _parse_http_date(value: str, *, received_at: datetime) -> datetime | None:
     received_at = (
         received_at.replace(tzinfo=UTC)
@@ -398,7 +406,7 @@ def _parse_retry_after(value: str | None, *, received_at: datetime) -> float | N
     if value.isascii() and value.isdigit():
         try:
             return float(int(value))
-        except OverflowError:
+        except (ValueError, OverflowError):
             return None
     retry_at = _parse_http_date(value, received_at=received_at)
     if retry_at is None:
@@ -458,12 +466,15 @@ def raise_api_error(response: httpx.Response) -> None:
         response_body=body,
         request_id=redact_text(response.headers.get("x-request-id", ""), secrets) or None,
         reason=reason,
-    )
-    if isinstance(api_error, RateLimitError):
-        api_error.retry_after = _parse_retry_after(
+        correlation_id=redact_text(response.headers.get("x-correlation-id", ""), secrets) or None,
+        retryable=body["retryable"]
+        if isinstance(body, dict) and isinstance(body.get("retryable"), bool)
+        else None,
+        retry_after=_parse_retry_after(
             response.headers.get("retry-after"),
             received_at=datetime.now(UTC),
-        )
+        ),
+    )
     raise api_error
 
 
@@ -588,6 +599,14 @@ def api_body(
     except (KeyError, TypeError, ValueError):
         error = ValueError("Invalid typed API request body")
     raise error
+
+
+def bounded_timeout(timeout: httpx.Timeout, seconds: float) -> dict[str, float]:
+    """Cap each HTTP phase without extending shorter configured timeouts."""
+    return {
+        key: min(seconds, value) if value is not None else seconds
+        for key, value in timeout.as_dict().items()
+    }
 
 
 def uuid_path(value: UUID | str) -> str:
