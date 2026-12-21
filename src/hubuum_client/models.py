@@ -2171,37 +2171,37 @@ class LifecycleAvailability(StrEnum):
 
 
 class ArchiveQueryModes(HubuumModel):
-    exact_version: LifecycleAvailability
-    as_of: LifecycleAvailability
-    timeline: LifecycleAvailability
-    predicate: LifecycleAvailability
+    exact_version: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    as_of: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    timeline: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    predicate: LifecycleAvailability = LifecycleAvailability.UNKNOWN
 
 
 class HistoryManagementCapabilities(HubuumModel):
-    list_policies: LifecycleAvailability
-    list_warm_filesystems: LifecycleAvailability
-    preview_warm_migration: LifecycleAvailability
-    run_warm_migration: LifecycleAvailability
-    inspect: LifecycleAvailability
-    preview_policy: LifecycleAvailability
-    apply_policy: LifecycleAvailability
-    manage_holds: LifecycleAvailability
-    size_accounting: LifecycleAvailability
-    run_hot_expiry: LifecycleAvailability
-    max_request_bytes: int = Field(ge=0, strict=True)
-    max_preview_rows: int = Field(ge=0, strict=True)
-    max_preview_samples: int = Field(ge=0, strict=True)
-    preview_lifetime_seconds: int
-    warm_filesystem_configured: bool
-    warm_filesystem_readers: int = Field(ge=0, strict=True)
-    cold_retrieval: LifecycleAvailability
+    list_policies: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    list_warm_filesystems: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    preview_warm_migration: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    run_warm_migration: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    inspect: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    preview_policy: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    apply_policy: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    manage_holds: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    size_accounting: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    run_hot_expiry: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    max_request_bytes: int | None = Field(default=None, ge=0, strict=True)
+    max_preview_rows: int | None = Field(default=None, ge=0, strict=True)
+    max_preview_samples: int | None = Field(default=None, ge=0, strict=True)
+    preview_lifetime_seconds: int | None = Field(default=None, ge=0, strict=True)
+    warm_filesystem_configured: bool | None = Field(default=None, strict=True)
+    warm_filesystem_readers: int | None = Field(default=None, ge=0, strict=True)
+    cold_retrieval: LifecycleAvailability = LifecycleAvailability.UNKNOWN
 
 
 class LifecycleCapabilities(HubuumModel):
     """Credential-scoped discovery. Absent administrative fields grant no access."""
 
-    task_discovery: LifecycleAvailability
-    archive_queries: ArchiveQueryModes
+    task_discovery: LifecycleAvailability = LifecycleAvailability.UNKNOWN
+    archive_queries: ArchiveQueryModes = Field(default_factory=ArchiveQueryModes)
     history_management: HistoryManagementCapabilities | None = None
     erasure_receipt: LifecycleAvailability | None = None
     archive_catalog_preview: LifecycleAvailability | None = None

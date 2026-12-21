@@ -31,6 +31,7 @@ from ._transport import (
     raise_api_error,
     redact_text,
     sensitive_request_values,
+    stream_read_error,
     validate_relative_path,
 )
 from .errors import AuthenticationInteractionError, TransportError
@@ -550,11 +551,16 @@ class Client:
         )
         response = self._send_request(request, request_body, stream=True)
         if not response.is_success:
-            response.read()
+            failure = None
             try:
-                raise_api_error(response)
+                response.read()
+            except httpx.HTTPError:
+                failure = stream_read_error(response)
             finally:
                 response.close()
+            if failure is not None:
+                raise failure
+            raise_api_error(response)
         return response
 
 

@@ -37,6 +37,7 @@ from .errors import (
     NotFoundError,
     ResultCardinalityError,
     SessionExpiredError,
+    TaskIdentityError,
     TaskTimeoutError,
     TaskUnsuccessfulError,
     TransportError,
@@ -502,9 +503,11 @@ class AsyncClassSchemaService:
         poll_interval: float = 0.5,
     ) -> SchemaProfileReport:
         """Submit, wait, and fetch a suggestion for explicit review and staging."""
+        _validate_polling(timeout_seconds, poll_interval)
         submitted = await self.profile(payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
             submitted.id,
+            task_identity=submitted.task_identity,
             timeout_seconds=timeout_seconds,
             poll_interval=poll_interval,
         )
@@ -1415,22 +1418,30 @@ class AsyncTasksService:
         self,
         task_id: TaskId | int,
         *,
+        task_identity: UUID | None = None,
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
     ) -> Task:
-        """Poll until a task reaches a terminal state or the timeout expires."""
-        if not isfinite(timeout_seconds) or timeout_seconds < 0:
-            raise ValueError("timeout_seconds must be finite and non-negative")
-        if not isfinite(poll_interval) or poll_interval <= 0:
-            raise ValueError("poll_interval must be finite and greater than 0")
+        """Poll until terminal. Pin the supplied or first observed UUID across polls."""
+        _validate_polling(timeout_seconds, poll_interval)
         deadline = monotonic() + timeout_seconds
         while True:
-            task = await self.get(task_id)
+            try:
+                task = await self.get(task_id)
+            except TransportError as error:
+                error.task_id = task_id
+                error.task_identity = task_identity
+                raise
+            if task.id != task_id or (
+                task_identity is not None and task.task_identity != task_identity
+            ):
+                raise TaskIdentityError(task_id, task_identity)
+            task_identity = task.task_identity
             if task.status.terminal:
                 return task
             remaining = deadline - monotonic()
             if remaining <= 0:
-                raise TaskTimeoutError(int(task_id), task.task_identity, timeout_seconds)
+                raise TaskTimeoutError(task_id, task_identity, timeout_seconds)
             await asyncio.sleep(min(poll_interval, remaining))
 
 
@@ -1523,9 +1534,11 @@ class AsyncImportsService:
             raise ValueError("max_pages must be at least 1")
         if max_items < 1:
             raise ValueError("max_items must be at least 1")
+        _validate_polling(timeout_seconds, poll_interval)
         submitted = await self.submit(payload, idempotency_key=idempotency_key, approval=approval)
         task = await self._client.tasks.wait(
             submitted.id,
+            task_identity=submitted.task_identity,
             timeout_seconds=timeout_seconds,
             poll_interval=poll_interval,
         )
@@ -1619,9 +1632,11 @@ class AsyncExportsService:
         poll_interval: float = 0.5,
     ) -> ExportOutput:
         """Submit and await an export, then return its generated output."""
+        _validate_polling(timeout_seconds, poll_interval)
         submitted = await self.submit(payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
             submitted.id,
+            task_identity=submitted.task_identity,
             timeout_seconds=timeout_seconds,
             poll_interval=poll_interval,
         )
@@ -2057,12 +2072,18 @@ class AsyncExportTemplatesService(
         return self._client.audit.export_template(template_id)
 
     async def submit(
-        self, template_id: ExportTemplateId | int, payload: ExportTemplateRunRequest | None = None
+        self,
+        template_id: ExportTemplateId | int,
+        payload: ExportTemplateRunRequest | None = None,
+        *,
+        idempotency_key: str | None = None,
     ) -> Task:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
         return await self._client.request(
             "POST",
             f"{self._collection_path}/{_segment(template_id)}/exports",
             json=payload or ExportTemplateRunRequest(),
+            options=RequestOptions(headers=headers),
             response_model=Task,
         )
 
@@ -2071,13 +2092,17 @@ class AsyncExportTemplatesService(
         template_id: ExportTemplateId | int,
         payload: ExportTemplateRunRequest | None = None,
         *,
+        idempotency_key: str | None = None,
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
     ) -> ExportOutput:
         _validate_polling(timeout_seconds, poll_interval)
-        submitted = await self.submit(template_id, payload)
+        submitted = await self.submit(template_id, payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
-            submitted.id, timeout_seconds=timeout_seconds, poll_interval=poll_interval
+            submitted.id,
+            task_identity=submitted.task_identity,
+            timeout_seconds=timeout_seconds,
+            poll_interval=poll_interval,
         )
         if task.status is not TaskStatus.SUCCEEDED:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)
@@ -2124,12 +2149,18 @@ class AsyncRemoteTargetsService(
         return self._client.audit.remote_target(target_id)
 
     async def invoke(
-        self, target_id: RemoteTargetId | int, payload: RemoteTargetInvokeRequest
+        self,
+        target_id: RemoteTargetId | int,
+        payload: RemoteTargetInvokeRequest,
+        *,
+        idempotency_key: str | None = None,
     ) -> Task:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
         return await self._client.request(
             "POST",
             f"{self._collection_path}/{_segment(target_id)}/invoke",
             json=payload,
+            options=RequestOptions(headers=headers),
             response_model=Task,
         )
 
@@ -2138,13 +2169,17 @@ class AsyncRemoteTargetsService(
         target_id: RemoteTargetId | int,
         payload: RemoteTargetInvokeRequest,
         *,
+        idempotency_key: str | None = None,
         timeout_seconds: float = 300.0,
         poll_interval: float = 0.5,
     ) -> Task:
         _validate_polling(timeout_seconds, poll_interval)
-        submitted = await self.invoke(target_id, payload)
+        submitted = await self.invoke(target_id, payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
-            submitted.id, timeout_seconds=timeout_seconds, poll_interval=poll_interval
+            submitted.id,
+            task_identity=submitted.task_identity,
+            timeout_seconds=timeout_seconds,
+            poll_interval=poll_interval,
         )
         if task.status is not TaskStatus.SUCCEEDED:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)
@@ -2333,7 +2368,10 @@ class AsyncBackupsService:
         _validate_polling(timeout_seconds, poll_interval)
         submitted = await self.submit(payload, idempotency_key=idempotency_key)
         task = await self._client.tasks.wait(
-            submitted.id, timeout_seconds=timeout_seconds, poll_interval=poll_interval
+            submitted.id,
+            task_identity=submitted.task_identity,
+            timeout_seconds=timeout_seconds,
+            poll_interval=poll_interval,
         )
         if task.status is not TaskStatus.SUCCEEDED:
             raise TaskUnsuccessfulError(int(task.id), task.status.value)

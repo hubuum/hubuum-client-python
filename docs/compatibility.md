@@ -218,19 +218,29 @@ annotations remain available in the schema dictionary.
 ## Project 3 preview
 
 The release target stays at v0.0.25. These convenience APIs also read the
-[Project 3 task contract](https://github.com/hubuum/hubuum/blob/ac2f38980b760c3d89b29cfac9f7da17af92c2b6/docs/task_api.md).
+[Project 3 task contract](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/docs/task_api.md).
 Check lifecycle capabilities with the current credential. A 404 on discovery
-means the extension is unavailable. Other errors remain visible. Omitted
-administrator fields grant no access. Use UUID filters only when task discovery
-is available. Check the UUID on the returned task before acting on its numeric ID.
-Generated release operations still reflect the pinned server.
+means the extension is unavailable. Other errors remain visible. Refresh
+discovery after changing credentials or policy. Missing or unfamiliar actions
+are unknown. Only `available` indicates support, and the operation checks
+permission again. Use UUID filters only when task discovery is available.
+Check the UUID on the returned task before acting on its numeric ID.
+Use the convenience services for Project 3 tasks. Generated operations still
+use the pinned release's closed set of task kinds and statuses.
 
 The receipt fixtures in `tests/fixtures/task_submission_outcomes.json` are from
-[the server tests](https://github.com/hubuum/hubuum/blob/ac2f38980b760c3d89b29cfac9f7da17af92c2b6/tests/fixtures/lifecycle/task_submission_outcomes.json).
-A 409 can mean a changed payload or a reserved key. A recognized 410 means
-details expired. Keep the original key and payload for a safe retry. Generating
-a new key requests new effects. Use the retry hint only when replay is safe.
-An unavailable identity or reconciliation failure may require operator action.
+[the server tests](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/tests/fixtures/lifecycle/task_submission_outcomes.json).
+A 409 can mean a changed payload, a reserved key or a legacy submission whose
+original request cannot be verified (`legacy_request_unverifiable`). A 410
+with `task_details_expired` recognizes an earlier submission. Keep the original
+key and payload. A new key requests new effects.
+
+`APIError.workload_reason` recognizes documented combinations of status and
+reason. For other combinations, inspect `status_code` and `reason`. The server
+can omit `retryable` and `Retry-After`. A 429 with
+`task_capacity_cumulative_work` requires a smaller request or an administrator
+policy change. A 503 for identity or reconciliation may need operator action.
+Use retry hints only when replay is safe.
 
 Use the original response bytes for verification. The project server sends
 `Content-Digest` with SHA-256. Legacy backup headers are also checked. Older
@@ -238,3 +248,9 @@ exports can omit the digest. Without one, completion means EOF and any
 advertised length check passed. Check the task's output availability and expiry
 before downloading. Access is checked again on download. Start from byte zero
 after failure, using a fresh sink. No partial response or range resume is supported.
+
+The [project backup writer](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/docs/backup-restore.md)
+produces format 12. The SDK preserves the history sections, including
+`export_artifacts`, as opaque JSON in buffered reads. Save the original bytes
+with `backups.download_to` for recovery and use a restore server that accepts
+format 12. The pinned v0.0.25 recovery suite exercises format 10.

@@ -10,8 +10,17 @@ All notable changes to this project are documented here. The format follows
 
 - Discover lifecycle capabilities, find tasks by stable UUID and inspect waiting
   activity, result windows, admission failures and protected submission receipts.
+- Supply idempotency keys for backup, template export and remote invocation
+  requests. Recognize unverifiable legacy submissions and preserve unfamiliar
+  server reasons.
+- Check task UUIDs during polling and retain the task reference on disconnect.
 - Stream exports and backups into a sink with byte count and SHA-256 checks.
   Treat a failed or interrupted transfer as incomplete.
+
+### Fixed
+
+- Interrupted HTTP byte streams now raise `TransportError` without exposing
+  the underlying HTTP request. Catch `TransportError` for interrupted reads.
 
 ## [0.0.16] - 2026-12-11
 

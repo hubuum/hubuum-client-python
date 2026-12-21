@@ -29,6 +29,7 @@ from .errors import (
     PreconditionFailedError,
     RateLimitError,
     ReauthenticationRequiredError,
+    TransportError,
 )
 from .models import APIModel, APIResponse, ServerEvent, _api_json_default
 from .options import OpenAPIOptions, Params
@@ -341,6 +342,13 @@ def safe_response_url(response: httpx.Response) -> str:
     return str(response.request.url.copy_with(query=None, fragment=None))
 
 
+def stream_read_error(response: httpx.Response) -> TransportError:
+    """Do not expose HTTPX exceptions containing the original request."""
+    return TransportError(
+        response.request.method, safe_response_url(response), "Response stream interrupted"
+    )
+
+
 def _parse_http_date(value: str, *, received_at: datetime) -> datetime | None:
     received_at = (
         received_at.replace(tzinfo=UTC)
@@ -398,7 +406,7 @@ def _parse_retry_after(value: str | None, *, received_at: datetime) -> float | N
     if value.isascii() and value.isdigit():
         try:
             return float(int(value))
-        except OverflowError:
+        except (ValueError, OverflowError):
             return None
     retry_at = _parse_http_date(value, received_at=received_at)
     if retry_at is None:

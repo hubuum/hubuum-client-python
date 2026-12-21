@@ -315,7 +315,7 @@ def test_http_errors_are_structured_and_secret_safe(
 
 @pytest.mark.parametrize(
     "value",
-    ["-1", "1.5", "nan", "inf", "not-a-date", "9" * 400],
+    ["-1", "1.5", "nan", "inf", "not-a-date", "9" * 400, "9" * 5000],
 )
 def test_invalid_retry_after_values_are_ignored(value: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:

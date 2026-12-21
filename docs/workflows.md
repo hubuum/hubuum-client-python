@@ -311,9 +311,17 @@ servers never run destructive recovery tests. See [end-to-end tests](e2e.md).
 Call `client.tasks.lifecycle_capabilities()` with your current credentials.
 When `task_discovery` is available, keep the accepted task's `task_identity`
 to find it again with `client.tasks.list(TaskQuery(task_identity=identity))`.
-Check the identity before resuming. A local `TaskTimeoutError` retains
-`task_id` and the last observed UUID. Waiting stops locally. Only an explicit
-cancellation asks the server to stop the work.
+Resume a matching result with `client.tasks.wait(task.id, task_identity=identity)`.
+The wait checks that each response matches the supplied or first observed UUID.
+A missing or changed UUID after that point raises `TaskIdentityError`. Look up
+the UUID again before acting on a numeric ID, which can change during restore.
+A local `TaskTimeoutError` or a polling `TransportError` retains `task_id` and
+the known `task_identity`. Stopping a wait leaves the server task active.
+
+The `run` helpers for backups, imports, exports, template exports and remote
+invocations accept an optional `idempotency_key`. So do their individual
+submission methods and the schema profiling helpers. Keep the original key,
+target and payload together when the outcome is uncertain.
 
 Use `task.progress.observation` for the last reported phase, optional waiting
 reason and update time. `known_total` is absent when a percentage would be
@@ -323,7 +331,8 @@ and `expired_task_receipt` for [submission outcomes](compatibility.md#project-3-
 
 Both `exports.download_to` and `backups.download_to` call a byte-counting sink
 once per chunk. The asynchronous variant awaits each write. A short write,
-integrity error or transport error leaves the sink incomplete. Backups require
+integrity error or interrupted response leaves the sink incomplete. Byte
+streams report interrupted HTTP reads as `TransportError`. Backups require
 a digest by default. Opt into that guarantee for exports with `require_digest=True`.
 
 ```python

@@ -13,7 +13,7 @@ from typing import Generic, TypeVar
 import httpx
 from pydantic import TypeAdapter
 
-from ._transport import _ServerEventDecoder
+from ._transport import _ServerEventDecoder, stream_read_error
 from .errors import ArtifactIntegrityError
 from .models import ServerEvent
 
@@ -37,7 +37,13 @@ class ResponseStream:
         return self._response.headers
 
     def iter_bytes(self) -> Iterator[bytes]:
-        return self._response.iter_bytes()
+        try:
+            yield from self._response.iter_bytes()
+        except httpx.HTTPError:
+            failure = stream_read_error(self._response)
+        else:
+            return
+        raise failure
 
     def iter_text(self) -> Iterator[str]:
         return self._response.iter_text()
@@ -62,8 +68,15 @@ class AsyncResponseStream:
     def headers(self) -> Mapping[str, str]:
         return self._response.headers
 
-    def iter_bytes(self) -> AsyncIterator[bytes]:
-        return self._response.aiter_bytes()
+    async def iter_bytes(self) -> AsyncIterator[bytes]:
+        try:
+            async for chunk in self._response.aiter_bytes():
+                yield chunk
+        except httpx.HTTPError:
+            failure = stream_read_error(self._response)
+        else:
+            return
+        raise failure
 
     def iter_text(self) -> AsyncIterator[str]:
         return self._response.aiter_text()
@@ -126,6 +139,8 @@ def _digest(value: str, pattern: str) -> bytes:
         raise ArtifactIntegrityError("Invalid artifact digest encoding") from None
     if len(raw) != hashlib.sha256().digest_size:
         raise ArtifactIntegrityError("Invalid SHA-256 length")
+    if base64.b64encode(raw).decode("ascii") != match[1]:
+        raise ArtifactIntegrityError("Noncanonical artifact digest encoding")
     return raw
 
 
